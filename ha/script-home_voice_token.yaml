@@ -1,0 +1,18 @@
+# Script "home_voice_token": returns {token} to the signed-in app.
+alias: Home Voice token
+description: Short-lived Gemini Live pass for the Home Voice app.
+mode: parallel
+sequence:
+  - action: rest_command.home_voice_token
+    response_variable: answer
+  - if:
+      - condition: template
+        value_template: "{{ answer.status != 200 }}"
+    then:
+      - stop: Google refused the Gemini key in secrets.yaml (gemini_api_key).
+        error: true
+  - variables:
+      result:
+        token: "{{ answer.content.name }}"
+  - stop: Token issued
+    response_variable: result

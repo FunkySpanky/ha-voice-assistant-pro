@@ -1,0 +1,6 @@
+ha/backup-*/
+android/build/
+*.idsig
+*.keystore
+secrets.yaml
+*.apk

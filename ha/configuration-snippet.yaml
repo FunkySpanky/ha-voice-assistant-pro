@@ -1,0 +1,13 @@
+# Add to configuration.yaml. Home Assistant asks Google for a short-lived pass;
+# the Gemini key stays in secrets.yaml and never reaches a phone.
+rest_command:
+  home_voice_token:
+    url: https://generativelanguage.googleapis.com/v1beta/auth_tokens
+    method: POST
+    content_type: application/json
+    headers:
+      x-goog-api-key: !secret gemini_api_key
+    payload: >-
+      {"uses": 1,
+       "expireTime": "{{ (utcnow() + timedelta(minutes=30)).strftime('%Y-%m-%dT%H:%M:%SZ') }}",
+       "newSessionExpireTime": "{{ (utcnow() + timedelta(minutes=1)).strftime('%Y-%m-%dT%H:%M:%SZ') }}"}

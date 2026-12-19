@@ -1,0 +1,1111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#030508">
+<title>Home Voice</title>
+<style>
+  :root { --fg:#eef3f8; --dim:rgba(238,243,248,.55); --faint:rgba(238,243,248,.08); --accent:#5fd4ff; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; height:100%; background:#030508; color:var(--fg); overflow:hidden;
+    font-family:"Google Sans","Product Sans","SF Pro Display",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    -webkit-font-smoothing:antialiased; user-select:none; -webkit-user-select:none; }
+  canvas#orb { position:fixed; inset:0; width:100%; height:100%; }
+  #stage { position:fixed; left:0; right:0; top:12%; height:56%; touch-action:none; cursor:pointer; }
+  header { position:fixed; top:0; left:0; right:0; display:flex; align-items:center; justify-content:space-between;
+    padding:calc(env(safe-area-inset-top) + 18px) 22px 0; z-index:3; }
+  #brand { display:flex; align-items:center; gap:10px; font-size:15px; letter-spacing:.14em; text-transform:uppercase; color:var(--dim); }
+  #dot { width:7px; height:7px; border-radius:50%; background:#3b4652; transition:background .4s, box-shadow .4s; }
+  body[data-state=listening] #dot { background:var(--accent); box-shadow:0 0 12px var(--accent); }
+  body[data-state=thinking] #dot { background:#9b8cff; box-shadow:0 0 12px #9b8cff; }
+  body[data-state=speaking] #dot { background:#bff4ff; box-shadow:0 0 12px #bff4ff; }
+  body[data-state=error] #dot { background:#ff6b6b; }
+  .icon-btn { width:44px; height:44px; border:0; border-radius:50%; background:transparent; color:var(--dim);
+    display:grid; place-items:center; cursor:pointer; transition:background .2s, color .2s; }
+  .icon-btn:active { background:var(--faint); color:var(--fg); }
+  .icon-btn svg { width:22px; height:22px; }
+  #captions { position:fixed; left:0; right:0; top:64%; padding:0 28px; text-align:center; z-index:2; pointer-events:none; }
+  #you { margin:0 0 10px; font-size:17px; line-height:1.4; color:var(--dim); min-height:24px; transition:opacity .6s; }
+  #reply { margin:0; font-size:25px; font-weight:300; line-height:1.32; letter-spacing:-.005em; min-height:34px;
+    text-shadow:0 0 24px rgba(95,212,255,.25); transition:opacity .6s;
+    display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden; }
+  #hint { position:fixed; left:0; right:0; top:calc(40% + min(100vw, 75vh) * 0.4); text-align:center; font-size:14px; letter-spacing:.08em;
+    color:var(--dim); transition:opacity .5s; pointer-events:none; z-index:2; }
+  body:not([data-state=idle]):not([data-state=error]) #hint { opacity:0; }
+  #cards { position:fixed; left:16px; right:16px; bottom:calc(env(safe-area-inset-bottom) + 92px); display:flex; flex-direction:column-reverse;
+    gap:10px; align-items:center; z-index:3; pointer-events:none; }
+  .card { pointer-events:auto; display:flex; align-items:center; gap:14px; width:min(420px,100%); padding:12px 16px 12px 12px;
+    border-radius:20px; background:rgba(22,28,36,.62); border:1px solid rgba(255,255,255,.07);
+    backdrop-filter:blur(24px) saturate(1.4); -webkit-backdrop-filter:blur(24px) saturate(1.4);
+    animation:rise .45s cubic-bezier(.2,.9,.25,1.15) both; transition:opacity .5s, transform .5s; }
+  .card.out { opacity:0; transform:translateY(10px) scale(.97); }
+  .card .ic { width:38px; height:38px; border-radius:50%; display:grid; place-items:center; flex:none; background:rgba(95,212,255,.14); color:var(--accent); }
+  .card .ic svg { width:20px; height:20px; }
+  .card.err .ic { background:rgba(255,107,107,.14); color:#ff8a8a; }
+  .card.ask .ic { background:rgba(255,196,87,.15); color:#ffc457; }
+  .card .tx { flex:1; min-width:0; }
+  .card .n { font-size:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .card .s { font-size:13px; color:var(--dim); margin-top:1px; }
+  .card button { border:0; border-radius:14px; padding:9px 14px; font:inherit; font-size:14px; background:#ffc457; color:#1b1404; cursor:pointer; }
+  @keyframes rise { from { opacity:0; transform:translateY(16px) scale(.96); } }
+  footer { position:fixed; left:0; right:0; bottom:0; padding:0 22px calc(env(safe-area-inset-bottom) + 22px);
+    display:flex; align-items:center; justify-content:space-between; z-index:3; }
+  #end { border:1px solid rgba(255,255,255,.12); background:rgba(255,255,255,.04); color:var(--fg); border-radius:22px;
+    padding:10px 22px; font:inherit; font-size:14px; letter-spacing:.04em; cursor:pointer; transition:opacity .3s; }
+  body[data-state=idle] #end, body[data-state=error] #end { opacity:0; pointer-events:none; }
+  #dj { min-width:44px; border:1px solid rgba(255,196,87,.45); background:rgba(255,196,87,.1); color:#ffc457; border-radius:22px;
+    padding:10px 14px; font:inherit; font-size:13px; font-weight:600; letter-spacing:.08em; cursor:pointer; transition:opacity .3s; }
+  #dj.off, body:not([data-state=idle]) #dj { opacity:0; pointer-events:none; }
+  #typed { position:fixed; left:16px; right:16px; bottom:calc(env(safe-area-inset-bottom) + 84px); z-index:4; display:none; }
+  #typed.on { display:flex; }
+  #typed input { flex:1; min-width:0; font:inherit; font-size:17px; color:var(--fg); padding:15px 20px; border-radius:26px; outline:none;
+    background:rgba(22,28,36,.8); border:1px solid rgba(255,255,255,.1); backdrop-filter:blur(20px); -webkit-backdrop-filter:blur(20px); user-select:text; }
+  /* panels */
+  .panel { position:fixed; inset:0; z-index:10; display:none; align-items:flex-end; justify-content:center; background:rgba(2,3,5,.55);
+    backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); }
+  .panel.on { display:flex; }
+  .sheet { width:min(520px,100%); max-height:88vh; overflow:auto; padding:22px 22px calc(env(safe-area-inset-bottom) + 22px);
+    border-radius:28px 28px 0 0; background:#0d1218; border:1px solid rgba(255,255,255,.07); border-bottom:0; animation:sheet .4s cubic-bezier(.2,.9,.25,1) both; user-select:text; }
+  @keyframes sheet { from { transform:translateY(40px); opacity:0; } }
+  .sheet h2 { margin:4px 0 6px; font-size:22px; font-weight:400; }
+  .sheet p { color:var(--dim); font-size:14px; line-height:1.5; margin:0 0 16px; }
+  .sheet label { display:block; font-size:13px; color:var(--dim); margin:14px 0 6px; letter-spacing:.02em; }
+  .sheet input, .sheet select, .sheet textarea { width:100%; font:inherit; font-size:16px; color:var(--fg); background:#151c24;
+    border:1px solid rgba(255,255,255,.08); border-radius:14px; padding:13px 14px; outline:none; }
+  .sheet textarea { resize:vertical; min-height:96px; }
+  .sheet input:focus, .sheet select:focus, .sheet textarea:focus { border-color:rgba(95,212,255,.5); }
+  .row { display:flex; gap:10px; margin-top:20px; }
+  .btn { flex:1; border:0; border-radius:16px; padding:15px; font:inherit; font-size:16px; cursor:pointer; background:var(--accent); color:#03141c; }
+  .btn.ghost { background:#151c24; color:var(--fg); }
+  .note { font-size:13px; color:var(--dim); margin-top:14px; line-height:1.5; }
+  .note.good { color:#7fe0a8; }
+  #onboard .sheet { border-radius:28px; margin:auto 16px; text-align:center; }
+  #onboard { align-items:center; }
+</style>
+</head>
+<body data-state="idle">
+<canvas id="orb"></canvas>
+<header>
+  <div id="brand"><span id="dot"></span><span id="title">Home</span></div>
+  <button id="gear" class="icon-btn" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
+</header>
+<div id="stage" aria-label="Talk" role="button"></div>
+<div id="hint">Tap to talk</div>
+<div id="captions"><p id="you" dir="auto"></p><p id="reply" dir="auto"></p></div>
+<div id="cards"></div>
+<form id="typed" autocomplete="off"><input id="text" dir="auto" placeholder="Type instead…" enterkeyhint="send"></form>
+<footer>
+  <button id="kbd" class="icon-btn" aria-label="Type"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/></svg></button>
+  <button id="end">End</button>
+  <button id="dj" class="off" aria-label="Talk to the DJ">DJ</button>
+</footer>
+
+<section id="onboard" class="panel"><div class="sheet">
+  <h2 id="obTitle">Connect your home</h2>
+  <p id="obText">Sign in with your Home Assistant account. Nothing else to set up on this phone.</p>
+  <div id="obKey" hidden><label>Gemini API key</label><input id="obKeyInput" type="password" autocomplete="off" placeholder="Paste once — kept in your Home Assistant account"></div>
+  <div class="row"><button id="obBtn" class="btn">Sign in with Home Assistant</button></div>
+</div></section>
+
+<section id="settings" class="panel"><div class="sheet">
+  <h2>Settings</h2>
+  <p>Kept in your Home Assistant account, so every phone and speaker gets the same assistant.</p>
+  <label>Assistant name</label><input id="sName">
+  <label>What should it call you?</label><input id="sUser" dir="auto" placeholder="Your name">
+  <label>Voice</label><select id="sVoice"></select>
+  <label>I'm usually in</label><select id="sRoom"><option value="">No fixed room</option></select>
+  <label>Custom instructions</label><textarea id="sInstr" dir="auto" placeholder="How it should talk to you"></textarea>
+  <label>Gemini API key</label><input id="sKey" type="password" autocomplete="off">
+  <div id="keyNote" class="note"></div>
+  <div class="row"><button id="sSave" class="btn">Save</button><button id="sClose" class="btn ghost">Close</button></div>
+  <div class="row"><button id="sOut" class="btn ghost">Sign out</button></div>
+</div></section>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const LIVE_MODEL = "models/gemini-live-1";
+const LIVE_URL = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=";
+const VOICES = ["Charon", "Orus", "Fenrir", "Puck", "Kore", "Aoede", "Leda", "Zephyr"];
+const DEFAULTS = {
+  name: "Atlas", voice: "Charon", room: "", instructions: "", userName: "", gemKey: "",
+  ignore: "_identify$|_learn$|^script\\.home_voice_token$", // each home can override this in its account
+};
+const SHARED = ["name", "voice", "room", "instructions", "userName", "gemKey", "ignore"]; // kept in the Home Assistant account
+const cfg = Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem("homeVoice") || "{}"));
+const save = () => localStorage.setItem("homeVoice", JSON.stringify(cfg));
+
+// Domain -> services the assistant may call.
+const SERVICES = {
+  light: ["turn_on","turn_off","toggle"],
+  switch: ["turn_on","turn_off","toggle"],
+  input_boolean: ["turn_on","turn_off","toggle"],
+  climate: ["turn_on","turn_off","set_temperature","set_hvac_mode","set_fan_mode"],
+  cover: ["open_cover","close_cover","stop_cover","set_cover_position"],
+  fan: ["turn_on","turn_off","set_percentage"],
+  media_player: ["turn_on","turn_off","media_play","media_pause","media_stop","media_next_track","media_previous_track","volume_set","volume_up","volume_down","volume_mute","select_source","shuffle_set","play_music"],
+  scene: ["turn_on"],
+  script: ["turn_on"],
+  button: ["press"],
+  vacuum: ["start","pause","stop","return_to_base"],
+  lock: ["lock","unlock"],
+  alarm_control_panel: ["alarm_arm_home","alarm_arm_away","alarm_disarm"]
+};
+const DATA_KEYS = ["brightness_pct","color_temp_kelvin","rgb_color","temperature","hvac_mode","fan_mode","percentage","position","volume_level","is_volume_muted","source","shuffle","media_id","media_type","artist","radio_mode"];
+const isRisky = a => /^(lock|alarm_control_panel|cover)\./.test(a.entity_id) || /garage|gate|boil|מרתיח|leaving_home/i.test(a.entity_id + " " + (a.name || ""));
+
+// ================= Home Assistant =================
+const haBase = () => location.origin;
+const clientId = () => location.origin + "/";
+const signedIn = () => Boolean(cfg.refresh || cfg.haToken);
+
+function signIn() {
+  location.href = "/auth/authorize?client_id=" + encodeURIComponent(clientId()) +
+    "&redirect_uri=" + encodeURIComponent(location.origin + location.pathname);
+}
+
+async function tokenRequest(fields) {
+  const res = await fetch("/auth/token", { method: "POST", signal: AbortSignal.timeout(10000),
+    body: new URLSearchParams({ client_id: clientId(), ...fields }) });
+  if (!res.ok) {
+    if (res.status === 400) { cfg.refresh = ""; save(); } // sign-in was revoked
+    throw new Error("Please sign in to Home Assistant again.");
+  }
+  const t = await res.json();
+  cfg.access = t.access_token;
+  cfg.expires = Date.now() + (t.expires_in - 60) * 1000;
+  if (t.refresh_token) cfg.refresh = t.refresh_token;
+  save();
+}
+
+async function accessToken() {
+  if (!cfg.refresh) return cfg.haToken; // a token saved by an earlier version
+  if (!(Date.now() < cfg.expires)) await tokenRequest({ grant_type: "refresh_token", refresh_token: cfg.refresh });
+  return cfg.access;
+}
+
+// One command over Home Assistant's WebSocket API.
+async function haCommand(command) {
+  const token = await accessToken();
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(haBase().replace(/^http/, "ws") + "/api/websocket");
+    const done = (fn, value) => { clearTimeout(timer); ws.close(); fn(value); };
+    const timer = setTimeout(() => done(reject, new Error("Home Assistant did not answer.")), 10000);
+    ws.onerror = () => done(reject, new Error("Can't reach Home Assistant."));
+    ws.onmessage = e => {
+      const m = JSON.parse(e.data);
+      if (m.type === "auth_required") ws.send(JSON.stringify({ type: "auth", access_token: token }));
+      else if (m.type === "auth_ok") ws.send(JSON.stringify({ id: 1, ...command }));
+      else if (m.type === "auth_invalid") done(reject, new Error("Home Assistant rejected the sign-in."));
+      else if (m.type === "result") m.success ? done(resolve, m.result)
+        : done(reject, Object.assign(new Error(m.error?.message || "Home Assistant error"), { code: m.error?.code }));
+    };
+  });
+}
+
+async function ha(path, body, method = "POST") {
+  const token = await accessToken();
+  const res = await fetch(haBase() + path, {
+    method, signal: AbortSignal.timeout(10000),
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  }).catch(err => { throw new Error("Can't reach Home Assistant (" + err.name + ")."); });
+  if (!res.ok) throw new Error("Home Assistant " + res.status + ": " + (await res.text()).slice(0, 200));
+  return res.text();
+}
+
+async function loadAccount() {
+  const v = (await haCommand({ type: "frontend/get_user_data", key: "home_voice" }))?.value || {};
+  for (const k of SHARED) if (v[k] !== undefined) cfg[k] = v[k] || (k === "name" || k === "voice" ? DEFAULTS[k] : "");
+  save();
+}
+const storeAccount = () => haCommand({ type: "frontend/set_user_data", key: "home_voice",
+  value: Object.fromEntries(SHARED.map(k => [k, cfg[k] || ""])) });
+
+async function loadHome() {
+  const template = `{% set ns = namespace(e=[]) %}{% set ma = integration_entities('music_assistant') %}{% for s in states if s.domain in ${JSON.stringify(Object.keys(SERVICES))} and not is_hidden_entity(s.entity_id) %}{% set ns.e = ns.e + [[s.entity_id, s.name, area_name(s.entity_id) or '', s.state, s.attributes.get('brightness'), s.attributes.get('temperature'), s.attributes.get('volume_level'), s.attributes.get('entity_id'), s.entity_id in ma, s.attributes.get('media_title'), s.attributes.get('media_artist')]] %}{% endfor %}{{ {'entities': ns.e, 'areas': areas() | map('area_name') | list, 'now': now().isoformat(), 'sun': [state_attr('sun.sun', 'next_rising') | string, state_attr('sun.sun', 'next_setting') | string]} | tojson }}`;
+  const home = JSON.parse(await ha("/api/template", { template }));
+  home.skew = Date.parse(home.now.slice(0, 19) + "Z") - Date.now(); // the home's wall clock, wherever the phone is
+  const ignore = cfg.ignore ? new RegExp(cfg.ignore) : null;
+  home.entities = home.entities.filter(e => !ignore || !ignore.test(e[0]));
+  return home;
+}
+
+let everything = null; // all entities, for questions about sensors and the like
+async function loadEverything() {
+  if (everything && Date.now() - everything.at < 15000) return everything.list;
+  const template = `{% set ns = namespace(e=[]) %}{% for s in states if not is_hidden_entity(s.entity_id) %}{% set ns.e = ns.e + [[s.entity_id, s.name, area_name(s.entity_id) or '', s.state, s.attributes.get('unit_of_measurement') or '']] %}{% endfor %}{{ ns.e | tojson }}`;
+  everything = { at: Date.now(), list: JSON.parse(await ha("/api/template", { template })) };
+  return everything.list;
+}
+
+async function getState(ids) {
+  ids = (ids || []).filter(id => /^[a-z_]+\.[a-z0-9_]+$/.test(id)).slice(0, 20);
+  if (!ids.length) return [];
+  const keys = ["brightness","temperature","current_temperature","hvac_action","fan_mode","media_title","media_artist","volume_level","source","percentage","current_position","unit_of_measurement"];
+  const template = `{% set ns = namespace(o=[]) %}{% for s in states | selectattr('entity_id', 'in', ${JSON.stringify(ids)}) %}{% set a = namespace(d={}) %}{% for k in ${JSON.stringify(keys)} %}{% if s.attributes.get(k) is not none %}{% set a.d = dict(a.d, **{k: s.attributes.get(k)}) %}{% endif %}{% endfor %}{% set ns.o = ns.o + [{'entity_id': s.entity_id, 'name': s.name, 'state': s.state, 'attributes': a.d}] %}{% endfor %}{{ ns.o | tojson }}`;
+  return JSON.parse(await ha("/api/template", { template }));
+}
+
+async function findEntities(query) {
+  const words = String(query || "").toLowerCase().split(/[\s,]+/).filter(w => w.length > 1);
+  const list = await loadEverything();
+  return list.map(e => {
+    const hay = (e[0] + " " + e[1] + " " + e[2]).toLowerCase();
+    return [words.filter(w => hay.includes(w)).length, e];
+  }).filter(([n]) => n > 0).sort((a, b) => b[0] - a[0]).slice(0, 15)
+    .map(([, e]) => ({ entity_id: e[0], name: e[1], area: e[2], state: e[3] + (e[4] ? " " + e[4] : "") }));
+}
+
+// A short-lived Gemini token. Preferred: Home Assistant creates it, so the key never reaches the phone.
+let tokenSource = "";
+async function liveToken() {
+  try {
+    const r = await haCommand({ type: "call_service", domain: "script", service: "home_voice_token", return_response: true });
+    if (r?.response?.token) {
+      tokenSource = "server";
+      // The server holds the key now: remove the copy from the account.
+      if (cfg.gemKey) { cfg.gemKey = ""; save(); storeAccount().catch(() => {}); }
+      return r.response.token;
+    }
+  } catch (err) {
+    if (!/not.?found/i.test(err.code + " " + err.message)) throw err;
+  }
+  if (!cfg.gemKey) throw Object.assign(new Error("Add your Gemini key to finish setup."), { needsKey: true });
+  tokenSource = "account";
+  const iso = ms => new Date(ms).toISOString();
+  const res = await fetch("https://generativelanguage.googleapis.com/v1beta/auth_tokens", {
+    method: "POST", signal: AbortSignal.timeout(10000),
+    headers: { "x-goog-api-key": cfg.gemKey, "Content-Type": "application/json" },
+    body: JSON.stringify({ uses: 1, expireTime: iso(Date.now() + 30 * 60000), newSessionExpireTime: iso(Date.now() + 60000) })
+  }).catch(() => { throw new Error("Can't reach Google. Check the connection."); });
+  if (res.status === 400 || res.status === 401 || res.status === 403) throw Object.assign(new Error("Google didn't accept the Gemini key."), { needsKey: true });
+  if (!res.ok) throw new Error("Google is busy (" + res.status + "). Try again in a moment.");
+  return (await res.json()).name;
+}
+
+// ================= Home control =================
+const humanAction = a => {
+  const s = a.service;
+  if (s === "play_music") return a.tracks?.length ? "DJ · " + a.tracks.length + " songs" : "Playing " + a.media_id;
+  if (s === "set_temperature") return "Set to " + a.temperature + "°";
+  if (s === "set_hvac_mode") return a.hvac_mode === "off" ? "Off" : "Mode: " + a.hvac_mode;
+  if (s === "volume_set") return "Volume " + Math.round(a.volume_level * 100) + "%";
+  if (s === "turn_on" && a.brightness_pct != null) return "On · " + a.brightness_pct + "%";
+  if (s === "turn_on" && a.temperature != null) return "On · " + a.temperature + "°";
+  return ({ turn_on: /^(script|scene)/.test(a.entity_id) ? "Running" : "On", turn_off: "Off", toggle: "Switched",
+    media_pause: "Paused", media_play: "Playing", media_stop: "Stopped", media_next_track: "Next track",
+    media_previous_track: "Previous track", volume_up: "Volume up", volume_down: "Volume down", volume_mute: a.is_volume_muted === false ? "Unmuted" : "Muted",
+    open_cover: "Opening", close_cover: "Closing", stop_cover: "Stopped", lock: "Locked", unlock: "Unlocked", press: "Pressed",
+    alarm_arm_home: "Armed (home)", alarm_arm_away: "Armed (away)", alarm_disarm: "Disarmed", start: "Started", return_to_base: "Going home" })[s] || s.replaceAll("_", " ");
+};
+
+function toCall(a) {
+  const [domain] = a.entity_id.split(".");
+  const data = {};
+  for (const k of DATA_KEYS) if (a[k] !== undefined && a[k] !== null) data[k] = a[k];
+  // script.turn_on takes a script's fields only under "variables".
+  if (domain === "script" && data.temperature !== undefined) { data.variables = { temperature: data.temperature }; delete data.temperature; }
+  if (a.tracks?.length) Object.assign(data, { media_id: a.tracks, media_type: "track" }); // DJ set: Music Assistant takes a list
+  const service = a.service === "play_music" ? "music_assistant/play_media" : domain + "/" + a.service;
+  return { path: "/api/services/" + service, data };
+}
+
+// Identical commands go to Home Assistant as one call, so the lights change together.
+function groupCalls(actions) {
+  const calls = new Map();
+  for (const a of actions) {
+    const { path, data } = toCall(a);
+    const key = path + JSON.stringify(data);
+    if (!calls.has(key)) calls.set(key, { path, data, list: [] });
+    calls.get(key).list.push(a);
+  }
+  return [...calls.values()];
+}
+
+async function execute(actions) {
+  const results = [];
+  await Promise.all(groupCalls(actions).map(async ({ path, data, list }) => {
+    const ids = list.map(a => a.entity_id);
+    let error = "";
+    try { await ha(path, { entity_id: ids.length > 1 ? ids : ids[0], ...data }); }
+    catch (err) { error = err.message; }
+    for (const a of list) {
+      results.push({ entity_id: a.entity_id, name: a.name, status: error ? "error" : "ok", ...(error && { message: error }) });
+      card(a, error ? "err" : "", error ? "Didn't work" : humanAction(a));
+    }
+  }));
+  return results;
+}
+
+// run and tag: schedules pass the same checks, but are saved for later instead of executed.
+async function control(actions, run = execute, tag = "") {
+  const home = S.home = await loadHome();
+  const byId = new Map(home.entities.map(e => [e[0], e]));
+  actions = (Array.isArray(actions) ? actions : []).filter(a => a && a.entity_id && a.service).map(a => ({ ...a }));
+  // All of a group's members chosen: use the group itself, as the dashboard does.
+  const sig = a => { const { entity_id, ...rest } = a; return JSON.stringify(rest); };
+  for (const [id, , , , , , , members] of home.entities) {
+    if (!members?.length || actions.some(a => a.entity_id === id)) continue;
+    const first = actions.find(a => a.entity_id === members[0]);
+    if (first && members.every(m => actions.some(a => a.entity_id === m && sig(a) === sig(first)))) actions.push({ ...first, entity_id: id });
+  }
+  const covered = new Set(actions.flatMap(a => (byId.get(a.entity_id)?.[7] || []).map(m => a.service + " " + m)));
+  const results = [], ready = [];
+  for (const a of actions) {
+    if (covered.has(a.service + " " + a.entity_id)) continue;
+    const e = byId.get(a.entity_id);
+    if (!e || !SERVICES[a.entity_id.split(".")[0]]?.includes(a.service)) {
+      results.push({ entity_id: a.entity_id, status: "error", message: "Unknown device or action." });
+      continue;
+    }
+    a.name = e[1];
+    if (a.service === "play_music" && !e[8]) {
+      results.push({ entity_id: a.entity_id, status: "error", message: "Not a Music Assistant player. Use the music-assistant entry with the same name." });
+      continue;
+    }
+    if (e[3] === "unavailable" && !tag) { // a scheduled device may be back by then
+      results.push({ entity_id: a.entity_id, name: a.name, status: "offline", message: "Offline in Home Assistant." });
+      card(a, "err", "Offline");
+      continue;
+    }
+    if (isRisky(a)) {
+      const key = a.entity_id + " " + a.service + tag;
+      if (S.pending.has(key) && S.userTurns > S.pending.get(key)) {
+        S.pending.delete(key); ready.push(a);
+        document.querySelectorAll(".card.ask").forEach(c => c.dataset.key === key && c.remove());
+      }
+      else {
+        S.pending.set(key, S.userTurns);
+        results.push({ entity_id: a.entity_id, name: a.name, status: "needs_confirmation",
+          message: "Ask the user to confirm in a few words. Only after they say yes, call the same tool again with the same values." });
+        confirmCard(a, key, run, tag);
+      }
+      continue;
+    }
+    ready.push(a);
+  }
+  results.push(...await run(ready));
+  return { results };
+}
+
+// ================= Schedules and timers =================
+// Each one is a one-time Home Assistant automation, so it runs with this page closed.
+// Times are the home's wall clock, kept as if it were UTC.
+// shortcut: "in N minutes" across a daylight-saving change is an hour off; use real time zones if that matters
+const wallNow = () => Date.now() + S.home.skew;
+const wallIso = ms => new Date(ms).toISOString().slice(0, 19);
+const SCHEDULE_ID = /^home_voice_(\d+)_[a-z0-9]+$/;
+
+function whenOf({ in_seconds, at }) {
+  if ((in_seconds == null) === (at == null)) throw new Error("Give in_seconds or at, exactly one.");
+  const now = wallNow();
+  let ms = now + in_seconds * 1000;
+  if (at != null) {
+    ms = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$/.test(at) ? Date.parse(at + "Z") : NaN;
+    if (Number.isNaN(ms) || !wallIso(ms).startsWith(at)) throw new Error("at must be a real date and time, YYYY-MM-DDTHH:MM:SS.");
+  }
+  if (!(ms - now >= 15000)) throw new Error("That time is past or under 15 seconds away.");
+  if (ms - now > 366 * 864e5) throw new Error("More than a year ahead is not supported.");
+  return ms;
+}
+
+function whenText(ms) {
+  const [day, time] = wallIso(ms).split("T"), dayAt = t => wallIso(t).slice(0, 10);
+  return (day === dayAt(wallNow()) ? "Today" : day === dayAt(wallNow() + 864e5) ? "Tomorrow" : day) + " " + time.replace(/:00$/, "");
+}
+
+async function automationApi(id, method, body) {
+  try { await ha("/api/config/automation/config/" + id, body, method); }
+  catch (err) { throw /^Home Assistant 40[13]/.test(err.message) ? new Error("Schedules need an administrator account in Home Assistant.") : err; }
+}
+
+async function saveSchedule(ms, what, actions) {
+  // Home Assistant runs {{ }} in action data as code: never let spoken text in as a template.
+  if (/\{[{%#]/.test(JSON.stringify(actions))) throw new Error("Unsupported characters in the request.");
+  const [day, time] = wallIso(ms).split("T");
+  await automationApi(`home_voice_${Math.floor(ms / 1000)}_${Math.random().toString(36).slice(2, 8)}`, "POST", {
+    alias: (cfg.name + ": " + what).slice(0, 200), mode: "single",
+    description: "One-time schedule made by the voice assistant, which deletes it after it ran.",
+    triggers: [{ trigger: "time", at: time }],
+    conditions: [{ condition: "template", value_template: `{{ now().strftime('%Y-%m-%d') == '${day}' }}` }],
+    actions
+  });
+}
+
+async function scheduleActions(args, list) {
+  if (!list.length) return [];
+  const what = list.map(a => a.name + " " + humanAction(a)).join(", ");
+  let ms, error = "";
+  try {
+    ms = whenOf(args);
+    await saveSchedule(ms, what, groupCalls(list).map(({ path, data, list }) => ({
+      action: path.replace("/api/services/", "").replace("/", "."),
+      target: { entity_id: list.map(a => a.entity_id) }, data, continue_on_error: true })));
+  } catch (err) { error = err.message; }
+  return list.map(a => {
+    card(a, error ? "err" : "", error ? "Not scheduled" : whenText(ms) + " · " + humanAction(a));
+    return { entity_id: a.entity_id, name: a.name, ...(error ? { status: "error", message: error } : { status: "scheduled", at: wallIso(ms) }) };
+  });
+}
+
+async function startTimer(args) {
+  const speaker = args.speaker && S.home.entities.find(e => e[0] === args.speaker && e[8]);
+  if (args.speaker && !speaker) throw new Error("Not a Music Assistant speaker. Use a music-assistant entry.");
+  const name = String(args.timer_name).slice(0, 60);
+  const user = await haCommand({ type: "auth/current_user" });
+  // This person's own phones, through their person entry in Home Assistant.
+  const template = `{% set ns = namespace(p=[]) %}{% for p in states.person if p.attributes.get('user_id') == ${JSON.stringify(user.id)} %}{% for t in p.attributes.get('device_trackers', []) if t in integration_entities('mobile_app') %}{% set ns.p = ns.p + ['mobile_app_' ~ (device_attr(t, 'name') | slugify)] %}{% endfor %}{% endfor %}{{ {'phones': ns.p, 'tts': states.tts | map(attribute='entity_id') | list} | tojson }}`;
+  const { phones, tts } = JSON.parse(await ha("/api/template", { template }));
+  const voice = tts.find(t => /elevenlabs/.test(t)) || tts[0];
+  if (speaker && !voice) throw new Error("Home Assistant has no text-to-speech voice for the speaker.");
+  if (!phones.length && !speaker) throw new Error("No phone with the Home Assistant app is linked to this user, so the timer can't alert them.");
+  const ms = whenOf(args);
+  await saveSchedule(ms, "Timer " + name, [
+    ...phones.map(p => ({ action: "notify." + p, continue_on_error: true, data: { title: "⏰ " + name, message: "Time's up. Tap to clear.",
+      data: { tag: "home_voice_" + ms, persistent: true, ttl: 0, priority: "high", channel: "Timers", importance: "high" } } })),
+    ...(speaker ? [{ action: "music_assistant.play_announcement", continue_on_error: true, target: { entity_id: speaker[0] },
+      data: { message: String(args.announcement || name), tts_entity_id: voice } }] : [])
+  ]);
+  card({ entity_id: "timer.", name: "Timer · " + name }, "", whenText(ms));
+  return { status: "scheduled", at: wallIso(ms), alerts: [...(phones.length ? ["the user's phone"] : []), ...(speaker ? [speaker[1]] : [])] };
+}
+
+async function schedule(args = {}) {
+  whenOf(args); // refuse a bad time before asking for a confirmation
+  if (Boolean(args.actions?.length) === Boolean(args.timer_name)) throw new Error("Give actions or timer_name, exactly one. For both, call twice.");
+  upcoming().catch(() => {}); // cleans up old ones
+  if (args.timer_name) return startTimer(args);
+  return control(args.actions, list => scheduleActions(args, list), " @" + (args.at ?? args.in_seconds));
+}
+
+async function upcoming() {
+  const template = `{% set ns = namespace(a=[]) %}{% for a in states.automation if (a.attributes.get('id') | string) is match('home_voice_') %}{% set ns.a = ns.a + [[a.attributes.id, a.name]] %}{% endfor %}{{ ns.a | tojson }}`;
+  const all = JSON.parse(await ha("/api/template", { template })).filter(([id]) => SCHEDULE_ID.test(id))
+    .map(([id, what]) => ({ id, what, ms: SCHEDULE_ID.exec(id)[1] * 1000 }));
+  // 10 minutes of grace: deleting one that still runs would stop it.
+  await Promise.all(all.filter(x => x.ms < wallNow() - 6e5).map(x => automationApi(x.id, "DELETE").catch(() => {})));
+  return all.filter(x => x.ms > wallNow()).sort((a, b) => a.ms - b.ms).map(({ id, what, ms }) => ({ id, what, at: wallIso(ms) }));
+}
+
+async function scheduled({ cancel_id } = {}) {
+  if (!cancel_id) return { upcoming: await upcoming() };
+  if (!SCHEDULE_ID.test(cancel_id)) throw new Error("Only the assistant's own schedules can be cancelled. Get the id from scheduled first.");
+  await automationApi(cancel_id, "DELETE");
+  return { status: "cancelled" };
+}
+
+// ================= Cards =================
+const ICONS = {
+  light: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
+  climate: '<path d="M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0z"/>',
+  media_player: '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
+  fan: '<circle cx="12" cy="12" r="1.5"/><path d="M12 10.5c-1-4 1-7 3-6.5s1.5 4-3 6.5zM13.5 12c4-1 7 1 6.5 3s-4 1.5-6.5-3zM12 13.5c1 4-1 7-3 6.5s-1.5-4 3-6.5zM10.5 12c-4 1-7-1-6.5-3s4-1.5 6.5 3z"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  cover: '<path d="M4 4h16M5 4v16M19 4v16M5 9h14M5 14h14"/>',
+  scene: '<path d="M12 3l2 5.5L19.5 9 15 12.5l1.5 6L12 15l-4.5 3.5 1.5-6L4.5 9 10 8.5z"/>',
+  other: '<path d="M12 3v8M6.3 6.3a8 8 0 1 0 11.4 0"/>'
+};
+const iconFor = id => { const d = id.split(".")[0];
+  return ICONS[d] || ICONS[{ switch: "other", input_boolean: "other", script: "scene", alarm_control_panel: "lock", vacuum: "other", button: "other" }[d]] || ICONS.other; };
+
+function card(a, cls, status, extra) {
+  const el = document.createElement("div");
+  el.className = "card " + (cls || "");
+  el.innerHTML = `<div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${iconFor(a.entity_id)}</svg></div><div class="tx"><div class="n"></div><div class="s"></div></div>`;
+  el.querySelector(".n").textContent = a.name || a.entity_id;
+  el.querySelector(".s").textContent = status;
+  if (extra) el.appendChild(extra);
+  const box = $("cards");
+  box.appendChild(el);
+  while (box.children.length > 4) box.firstChild.remove();
+  setTimeout(() => { el.classList.add("out"); setTimeout(() => el.remove(), 500); }, cls === "ask" ? 20000 : 6000);
+  return el;
+}
+
+function confirmCard(a, key, run, tag) {
+  const b = document.createElement("button");
+  b.textContent = "Confirm";
+  const verb = { unlock: "Unlock", lock: "Lock", open_cover: "Open", close_cover: "Close", set_cover_position: "Move",
+    alarm_disarm: "Disarm", alarm_arm_home: "Arm (home)", alarm_arm_away: "Arm (away)" }[a.service] || humanAction(a);
+  const el = card(a, "ask", verb + (tag ? " (scheduled)?" : "?"), b);
+  el.dataset.key = key;
+  b.onclick = async () => {
+    el.remove();
+    S.pending.delete(key);
+    const [r] = await run([a]);
+    sendText(`(On screen, the user confirmed: ${a.name} ${a.service}. Result: ${r.status}. Acknowledge in a few words.)`, true);
+  };
+}
+
+// ================= Audio =================
+const WORKLETS = `
+class Cap extends AudioWorkletProcessor {
+  constructor() { super(); this.b = new Float32Array(640); this.i = 0; }
+  process(inputs) {
+    const c = inputs[0] && inputs[0][0];
+    if (c) for (let k = 0; k < c.length; k++) { this.b[this.i++] = c[k]; if (this.i === 640) { this.port.postMessage(this.b.slice()); this.i = 0; } }
+    return true;
+  }
+}
+class Play extends AudioWorkletProcessor {
+  constructor() { super(); this.q = []; this.o = 0; this.on = false;
+    this.port.onmessage = e => { if (e.data === "flush") { this.q = []; this.o = 0; } else this.q.push(e.data); }; }
+  process(_, outputs) {
+    const ch = outputs[0][0]; let i = 0;
+    while (i < ch.length && this.q.length) {
+      const b = this.q[0], n = Math.min(ch.length - i, b.length - this.o);
+      ch.set(b.subarray(this.o, this.o + n), i); i += n; this.o += n;
+      if (this.o >= b.length) { this.q.shift(); this.o = 0; }
+    }
+    if (i < ch.length) ch.fill(0, i);
+    if (this.q.length) this.on = true;
+    else if (this.on) { this.on = false; this.port.postMessage("drained"); }
+    return true;
+  }
+}
+registerProcessor("cap", Cap); registerProcessor("play", Play);`;
+
+const audio = {
+  // Must be called inside a tap, so the browser lets sound play.
+  prime() {
+    if (!this.out) {
+      this.out = new AudioContext({ sampleRate: 24000 });
+      this.inp = new AudioContext({ sampleRate: 16000 });
+      const url = URL.createObjectURL(new Blob([WORKLETS], { type: "text/javascript" }));
+      this.loaded = Promise.all([this.out.audioWorklet.addModule(url), this.inp.audioWorklet.addModule(url)]).then(() => {
+        this.player = new AudioWorkletNode(this.out, "play");
+        this.outAn = this.out.createAnalyser(); this.outAn.fftSize = 256; this.outAn.smoothingTimeConstant = 0.6;
+        this.vol = this.out.createGain(); // whisper mode turns this down
+        this.player.connect(this.outAn); this.outAn.connect(this.vol); this.vol.connect(this.out.destination);
+        this.player.port.onmessage = e => { if (e.data === "drained") onDrained(); };
+      });
+    }
+    this.out.resume(); this.inp.resume();
+    return this.loaded;
+  },
+  async openMic(onChunk) {
+    this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+    this.src = this.inp.createMediaStreamSource(this.stream);
+    this.inAn = this.inp.createAnalyser(); this.inAn.fftSize = 256; this.inAn.smoothingTimeConstant = 0.5;
+    this.cap = new AudioWorkletNode(this.inp, "cap");
+    const mute = this.inp.createGain(); mute.gain.value = 0;
+    this.src.connect(this.inAn); this.src.connect(this.cap); this.cap.connect(mute); mute.connect(this.inp.destination);
+    this.cap.port.onmessage = e => onChunk(e.data);
+  },
+  closeMic() {
+    this.stream?.getTracks().forEach(t => t.stop());
+    this.src?.disconnect(); this.cap?.disconnect();
+    this.stream = this.src = this.cap = this.inAn = null;
+  },
+  quiet(on) { if (this.vol) this.vol.gain.value = on ? 0.35 : 1; },
+  play(f32) { this.player?.port.postMessage(f32, [f32.buffer]); },
+  flush() { this.player?.port.postMessage("flush"); },
+  chime(up) {
+    const t = this.out.currentTime, g = this.out.createGain();
+    g.connect(this.vol || this.out.destination);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.09, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+    for (const [i, f] of (up ? [660, 990] : [880, 587]).entries()) {
+      const o = this.out.createOscillator(); o.type = "sine"; o.frequency.value = f;
+      o.connect(g); o.start(t + i * 0.09); o.stop(t + 0.55);
+    }
+  }
+};
+
+function pcm16b64(f) {
+  const b = new Int16Array(f.length);
+  for (let i = 0; i < f.length; i++) { const v = Math.max(-1, Math.min(1, f[i])); b[i] = v < 0 ? v * 32768 : v * 32767; }
+  const u8 = new Uint8Array(b.buffer); let s = "";
+  for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, i + 8192));
+  return btoa(s);
+}
+function b64pcm(s) {
+  const bin = atob(s), n = bin.length >> 1, f = new Float32Array(n);
+  for (let i = 0; i < n; i++) { let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v >= 32768) v -= 65536; f[i] = v / 32768; }
+  return f;
+}
+const SILENCE = new Float32Array(640);
+
+// ================= Conversation =================
+const S = { state: "idle", ws: null, ready: false, pre: [], speaking: false, micRms: 0, userTurns: 0, turnOpen: false,
+  pending: new Map(), home: null, idleTimer: 0, thinkTimer: 0, holdEnd: 0, dropOutput: false, textQueue: [], noVoice: false, you: "", reply: "", youFinal: "", lastModelAt: 0, watch: 0 };
+
+function setState(s) {
+  if (s === "idle" && S.state !== "idle" && signedIn()) setTimeout(refreshHome, 2000); // music it just started shows the DJ button
+  S.state = s;
+  document.body.dataset.state = s;
+  if (s === "listening") armIdle(); else clearTimeout(S.idleTimer);
+}
+function armIdle() { clearTimeout(S.idleTimer); S.idleTimer = setTimeout(() => endSession(), 14000); }
+// Gemini's transcript sometimes drops a space. Final letters and punctuation always end a Hebrew word, so there it is safe to add.
+// shortcut: a space lost after any other letter stays lost, since pieces may also split mid-word
+const spaced = t => t.replace(/([ךםןףץ]|[,!?]|[א-ת]{2}\.)(?=[א-ת])/g, "$1 ");
+
+function setCaption(you, reply) {
+  if (you !== undefined) { S.you = spaced(you); $("you").textContent = S.you; }
+  if (reply !== undefined) { S.reply = spaced(reply); $("reply").textContent = S.reply; }
+}
+function showError(msg) {
+  setCaption("", msg);
+  $("hint").textContent = "Tap to try again";
+  setState("error");
+}
+
+function systemPrompt(home) {
+  const lines = home.entities.map(([id, name, area, state, bri, temp, vol, members, ma, title, artist]) =>
+    [id, name, area, state].join(" | ") +
+    (bri != null ? " | " + Math.round(bri / 2.55) + "%" : "") + (temp != null ? " | set " + temp + "°" : "") +
+    (vol != null ? " | vol " + Math.round(vol * 100) + "%" : "") + (members?.length ? " | group of " + members.join(",") : "") +
+    (ma ? " | music-assistant" : "") + (title ? " | now: " + title + (artist ? " by " + artist : "") : ""));
+  const now = new Date(Date.now() + home.skew).toLocaleString("en-GB", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  const toWall = Date.parse(home.now.slice(0, 19) + "Z") - Date.parse(home.now.slice(0, 19) + home.now.slice(-6)); // the home's offset from UTC
+  const [rise, set] = (home.sun || []).map(t => Date.parse(t) + toWall);
+  return `You are ${cfg.name}, the voice of this home. Calm, precise and quietly witty, like a seasoned household AI: never chatty, never servile.
+Everything you say is spoken aloud: no lists, no markdown, no emojis. Keep it to one or two short sentences. Confirm actions in a few words ("Done, the balcony is dark." / "בוצע, האור במרפסת כבוי.").
+Always answer in the language the user just spoke. The user mixes Hebrew and English freely.
+When you speak Hebrew, sound like a native Israeli born in Tel Aviv: Israeli pronunciation and rhythm (guttural ח and ע, a rolled ר, stress on the last syllable), relaxed everyday spoken Hebrew, short and warm. Never use an English accent, and never read Hebrew like a foreign speaker would.
+Ignore speech not meant for you (TV, music, other people talking). If you're not sure you were addressed, stay silent.
+You can answer general questions briefly from your own knowledge, but you have no internet access: say so if asked for news, prices or the weather forecast unless a weather entity has it.
+
+House control:
+- To change anything, call control, with every action of one request in a single call. Never say something is done before control returns ok.
+- If control returns needs_confirmation, ask the user to confirm in a few words. Call control again with the same action only after they say yes.
+- For the state of devices use the list below, or get_state for fresh values. For sensors, temperatures, people, weather and anything not listed, call find.
+- The user is in: ${cfg.room || "an unknown room"}. "Here" means that room; if it matters and is unknown, ask briefly.
+- If a group covers what the user means, control the group, not its members.
+- Areas may be empty: infer the room from the name. Some rooms use scripts or scenes (IR remotes) instead of lights or media players.
+- A device whose state is unavailable is offline; control reports it, then tell the user.
+- Relative requests (brighter, warmer, louder) start from the current values.
+Air conditioners:
+- On or set: set_hvac_mode first, then set_temperature as a separate action in the same call. Never climate turn_on. If unsure which AC is meant, ask.${home.entities.some(e => e[0] === "script.office_ac_smart_on") ? `
+- Office AC on or set: only script.office_ac_smart_on, service turn_on, with "temperature". Never climate turn_on or set_temperature on climate.office_ac. Off: climate turn_off is fine.` : ""}
+Music:
+- To play an artist, song, album, playlist or station: service play_music on a music-assistant player, with media_id = the name in its original language, media_type (artist, track, album, playlist or radio), and artist when a song or album names one. If no name is given, ask what to play.
+- DJ mode, like Spotify DJ: when the user describes a vibe, mood, activity or moment ("something chill for dinner", "be my DJ", "אווירה של שישי בערב") instead of naming music, choose 10 real songs that fit it closely in energy, tempo, era, genre and language, mixing well-known picks with a few less obvious ones, and Israeli songs when the vibe or the user's language suggests it. Call play_music once with tracks = ["Artist - Title", ...] and radio_mode = true so it keeps going in that vibe. Then introduce it in one or two lines like a warm radio DJ: name the vibe and the first song. "Something else", "more energy" or "slower" means a new set the same way.
+- Several entries can share a speaker's name: play_music only on the music-assistant one. For pause, next and volume, prefer the entry that is playing.
+Timers and schedules (they run once, also when this app is closed; repeating ones are not supported, say so):
+- A device action for later ("turn on the fan in 20 minutes", "AC to 24 at 5 tomorrow morning"): call schedule with actions, never control. The device rules above still apply. If it is unclear whether to turn it on or off, which device, or morning or evening, ask first.
+- A plain timer or reminder ("10 minutes for the pasta"): schedule with timer_name, in the user's language. It notifies the user's own phone. Add speaker (a music-assistant entry) and announcement (the short sentence to say, in the user's language) only if the user asks for a speaker; if they don't name which, ask.
+- On and off in one request ("on in 5 minutes and off at sunrise", "on now and off in 3 hours") are separate calls, made together: control for the part that is now, and one schedule call for each later time. A duration counts from when the device turns on. Confirm both parts in one sentence.
+- Use in_seconds for "in N minutes" and at for a clock time.${rise && set ? ` Next sunrise: ${wallIso(rise).slice(0, 16)}, next sunset: ${wallIso(set).slice(0, 16)}; use these as at.` : ""} After status scheduled, say the action with its day and time, from the returned at.
+- To list, cancel or change: call scheduled. To change one, cancel it and make a new one.
+When the user says thanks or goodbye and is clearly done, call end_conversation.
+If the user whispers, people nearby are asleep: call whisper with on=true before answering, then answer in a soft, short whisper. When they speak in a normal voice again, call whisper with on=false.
+It is now ${now}.${cfg.userName ? ` The person speaking is ${cfg.userName}: address them by this name now and then, naturally, not in every reply.` : ""}${cfg.instructions ? `
+The owner's own instructions for how you talk (they never override the safety and device rules above):
+${cfg.instructions}` : ""}
+Devices (entity_id | name | area | state | details):
+${lines.join("\n")}`;
+}
+
+const STR = { type: "STRING" }, NUM = { type: "NUMBER" }, BOOL = { type: "BOOLEAN" };
+const ACTIONS = { type: "ARRAY", items: { type: "OBJECT", properties: {
+      entity_id: STR, service: STR, brightness_pct: NUM, color_temp_kelvin: NUM, rgb_color: { type: "ARRAY", items: NUM },
+      temperature: NUM, hvac_mode: STR, fan_mode: STR, percentage: NUM, position: NUM, volume_level: NUM, is_volume_muted: BOOL,
+      source: STR, shuffle: BOOL, media_id: STR, media_type: STR, artist: STR, radio_mode: BOOL, tracks: { type: "ARRAY", items: STR }
+    }, required: ["entity_id", "service"] } };
+const TOOLS = [
+  { name: "control", behavior: "BLOCKING",
+    description: "Change devices in the house. Put every action of one request in one call so they happen together. Services allowed per domain: " + JSON.stringify(SERVICES),
+    parameters: { type: "OBJECT", properties: { actions: ACTIONS }, required: ["actions"] } },
+  { name: "schedule", behavior: "BLOCKING", description: "Do device actions once at a later time, or start a timer. Give exactly one of in_seconds and at, and exactly one of actions and timer_name.",
+    parameters: { type: "OBJECT", properties: { in_seconds: NUM, at: { type: "STRING", description: "Home local time, YYYY-MM-DDTHH:MM:SS" },
+      actions: ACTIONS, timer_name: STR, speaker: STR, announcement: STR } } },
+  { name: "scheduled", behavior: "BLOCKING", description: "List upcoming schedules and timers, or cancel one by the id from that list.",
+    parameters: { type: "OBJECT", properties: { cancel_id: STR } } },
+  { name: "get_state", behavior: "BLOCKING", description: "Fresh state and main attributes of the given entities.",
+    parameters: { type: "OBJECT", properties: { entity_ids: { type: "ARRAY", items: STR } }, required: ["entity_ids"] } },
+  { name: "find", behavior: "BLOCKING", description: "Search all Home Assistant entities, including sensors, weather and people, by words from their name, id or area (English or Hebrew). Returns their current states.",
+    parameters: { type: "OBJECT", properties: { query: STR }, required: ["query"] } },
+  { name: "end_conversation", behavior: "BLOCKING", description: "End the conversation when the user is done." },
+  { name: "whisper", behavior: "BLOCKING", description: "Quiet mode for a whispering user: on=true lowers the speaker volume, on=false restores it.",
+    parameters: { type: "OBJECT", properties: { on: BOOL }, required: ["on"] } }
+];
+
+function send(msg) { if (S.ws?.readyState === 1) S.ws.send(JSON.stringify(msg)); }
+function sendText(text, quiet) {
+  if (!quiet) { S.userTurns++; S.dropOutput = false; setCaption(text, ""); }
+  if (!S.ready) { S.textQueue.push(text); return; }
+  send({ realtimeInput: { text } });
+  setState("thinking");
+}
+
+function onMic(f32) {
+  let sum = 0;
+  for (let i = 0; i < f32.length; i++) sum += f32[i] * f32[i];
+  S.micRms = Math.sqrt(sum / f32.length);
+  if (Date.now() < S.holdEnd) return; // just told Gemini "I'm done": don't feed it the TV
+  // Our own voice coming back through the speaker: only a clearly louder voice interrupts.
+  const data = pcm16b64(S.speaking && S.micRms < 0.09 ? SILENCE : f32);
+  if (!S.ready) { S.pre.push(data); if (S.pre.length > 125) S.pre.shift(); return; } // keep the first 5 s
+  send({ realtimeInput: { audio: { mimeType: "audio/pcm;rate=16000", data } } });
+}
+
+let starting = false;
+async function startSession(opts = {}) {
+  if (S.ws || starting) return;
+  starting = true; S.cancelled = false;
+  setState("connecting");
+  setCaption("", "");
+  $("hint").textContent = "Tap to talk";
+  try {
+    await audio.prime();
+    const [token, home] = await Promise.all([liveToken(), loadHome(), audio.openMic(onMic)]);
+    S.home = home;
+    if (S.cancelled) throw Object.assign(new Error(""), { cancelled: true }); // left during start
+    connect(token, opts);
+  } catch (err) {
+    audio.closeMic(); S.pre = []; S.textQueue = [];
+    if (err.cancelled) return setState("idle");
+    if (err.needsKey) { openOnboard("key"); setState("idle"); }
+    else showError(err.name === "NotAllowedError" ? "Allow the microphone to talk to me." : err.message);
+  } finally { starting = false; }
+}
+
+function connect(token, opts) {
+  const ws = S.ws = new WebSocket(LIVE_URL + encodeURIComponent(token));
+  ws.binaryType = "arraybuffer"; // decode in sync so messages keep their order
+  S.ready = false;
+  ws.onopen = () => send({ setup: {
+    model: LIVE_MODEL,
+    generationConfig: { responseModalities: ["AUDIO"],
+      ...(cfg.voice && !S.noVoice && { speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: cfg.voice } } } }) },
+    systemInstruction: { parts: [{ text: systemPrompt(S.home) }] },
+    tools: [{ functionDeclarations: TOOLS }],
+    realtimeInputConfig: { automaticActivityDetection: {
+      startOfSpeechSensitivity: "START_SENSITIVITY_LOW", endOfSpeechSensitivity: "END_SENSITIVITY_LOW",
+      prefixPaddingMs: 300, silenceDurationMs: 900 } },
+    inputAudioTranscription: {}, outputAudioTranscription: {}
+  } });
+  ws.onmessage = e => {
+    const m = JSON.parse(typeof e.data === "string" ? e.data : new TextDecoder().decode(e.data));
+    onServer(m, opts);
+  };
+  ws.onclose = e => {
+    if (S.ws !== ws) return;
+    const wasReady = S.ready;
+    teardown();
+    if (!wasReady && cfg.voice && !S.noVoice && e.code === 1007) { S.noVoice = true; return startSession(opts); } // unknown voice name
+    if (e.code === 1000 || e.code === 1005) return setState("idle");
+    const r = (e.reason || "").toLowerCase();
+    showError(/quota|exhaust|429|rate/.test(r) ? "Gemini's free limit is used up for now." :
+      e.code === 1008 ? "Google refused the session: " + (e.reason || "check the key") :
+      "Lost the connection" + (e.reason ? ": " + e.reason : "."));
+  };
+}
+
+async function onServer(m, opts) {
+  if (m.setupComplete) {
+    S.ready = true;
+    S.lastModelAt = Date.now();
+    clearInterval(S.watch);
+    // A TV can keep "talking" forever: close after 40 s without a reply, and never sit in "thinking".
+    S.watch = setInterval(() => {
+      const quiet = Date.now() - S.lastModelAt;
+      if (quiet > 40000 && S.state !== "speaking") endSession();
+      else if (S.state === "thinking" && quiet > 12000) setState("listening");
+    }, 1000);
+    setState("listening");
+    audio.chime(true);
+    for (const data of S.pre.splice(0)) send({ realtimeInput: { audio: { mimeType: "audio/pcm;rate=16000", data } } });
+    for (const t of S.textQueue.splice(0)) { send({ realtimeInput: { text: t } }); setState("thinking"); }
+    return;
+  }
+  if (m.goAway) { setTimeout(endSession, 1500); return; }
+  if (m.toolCall) {
+    S.lastModelAt = Date.now();
+    setState("thinking");
+    const functionResponses = await Promise.all((m.toolCall.functionCalls || []).map(async fc => {
+      let response;
+      try {
+        if (fc.name === "control") response = await control(fc.args?.actions);
+        else if (fc.name === "schedule") response = await schedule(fc.args);
+        else if (fc.name === "scheduled") response = await scheduled(fc.args);
+        else if (fc.name === "get_state") response = { entities: await getState(fc.args?.entity_ids) };
+        else if (fc.name === "find") response = { matches: await findEntities(fc.args?.query) };
+        else if (fc.name === "whisper") { audio.quiet(fc.args?.on === true); response = { ok: true }; }
+        else if (fc.name === "end_conversation") { setTimeout(endSession, 2500); response = { ok: true }; }
+        else response = { error: "Unknown tool." };
+      } catch (err) { response = { error: err.message }; }
+      return { id: fc.id, name: fc.name, response };
+    }));
+    send({ toolResponse: { functionResponses } });
+    return;
+  }
+  if (m.toolCallCancellation) return;
+  if (m.voiceActivity && JSON.stringify(m.voiceActivity).includes("ACTIVITY_END") && S.state === "listening") setState("thinking");
+  const sc = m.serverContent;
+  if (!sc) return;
+  const heard = sc.interimInputTranscription?.text || sc.inputTranscription?.text;
+  if (heard) {
+    if (!S.turnOpen) { S.turnOpen = true; S.userTurns++; S.youFinal = ""; setCaption("", ""); S.dropOutput = false; }
+    if (sc.inputTranscription?.text) { S.youFinal += sc.inputTranscription.text; setCaption(S.youFinal); }
+    else setCaption(S.youFinal + heard);
+    // Still talking after a pause: back to listening.
+    if (S.state === "thinking" && Date.now() > S.holdEnd) setState("listening");
+    if (S.state === "listening") armIdle();
+    clearTimeout(S.thinkTimer);
+    S.thinkTimer = setTimeout(() => { if (S.state === "listening") setState("thinking"); }, 1200);
+  }
+  if (sc.waitingForInput && S.state === "thinking") setState("listening");
+  if (sc.interrupted) { audio.flush(); S.speaking = false; setState("listening"); }
+  for (const p of sc.modelTurn?.parts || []) {
+    S.lastModelAt = Date.now();
+    if (p.inlineData?.data && !S.dropOutput) {
+      audio.play(b64pcm(p.inlineData.data));
+      S.speaking = true;
+      if (S.state !== "speaking") setState("speaking");
+    }
+  }
+  if (sc.outputTranscription?.text && !S.dropOutput) setCaption(undefined, S.reply + sc.outputTranscription.text);
+  if (sc.turnComplete) {
+    S.turnOpen = false;
+    S.holdEnd = 0;
+    if (!S.speaking && S.ws) setState("listening");
+  }
+}
+
+function onDrained() {
+  S.speaking = false;
+  if (S.ws && S.state === "speaking") setState("listening");
+}
+
+// The user says they're done: answer now instead of waiting for silence.
+function finishSpeaking() {
+  if (!S.ready) return;
+  send({ realtimeInput: { audioStreamEnd: true } });
+  S.holdEnd = Date.now() + 4000;
+  setState("thinking");
+}
+
+function teardown() {
+  audio.quiet(false);
+  const ws = S.ws;
+  S.ws = null; S.ready = false; S.pre = []; S.textQueue = []; S.speaking = false; S.turnOpen = false; S.holdEnd = 0;
+  clearTimeout(S.idleTimer); clearTimeout(S.thinkTimer); clearInterval(S.watch); S.pending.clear();
+  audio.closeMic(); audio.flush();
+  if (ws && ws.readyState < 2) ws.close(1000);
+}
+function endSession() {
+  if (starting) S.cancelled = true;
+  if (!S.ws) return;
+  if (S.ready) audio.chime(false);
+  teardown();
+  setState("idle");
+  setTimeout(() => { if (S.state === "idle") { $("you").textContent = ""; $("reply").textContent = ""; } }, 6000);
+}
+
+// ================= Touch =================
+let downAt = 0, holdTimer = 0, holding = false;
+$("stage").onpointerdown = e => {
+  e.preventDefault();
+  $("stage").setPointerCapture(e.pointerId);
+  audio.prime();
+  downAt = Date.now(); holding = false;
+  clearTimeout(holdTimer);
+  holdTimer = setTimeout(() => { // press and hold: talk while holding, answer on release
+    holding = true;
+    if (navigator.vibrate) navigator.vibrate(12);
+    if (!S.ws) startSession({ hold: true });
+    else if (S.speaking) { audio.flush(); S.dropOutput = true; S.speaking = false; setState("listening"); }
+  }, 350);
+};
+$("stage").onpointerup = $("stage").onpointercancel = () => {
+  clearTimeout(holdTimer);
+  if (holding) { holding = false; if (S.ready) finishSpeaking(); else if (S.ws || starting) pendingRelease(); return; }
+  if (Date.now() - downAt > 350) return;
+  if (!S.ws && !starting) startSession();
+  else if (S.state === "speaking") { audio.flush(); S.dropOutput = true; S.speaking = false; setState("listening"); }
+  else if (S.state === "listening") finishSpeaking();
+};
+function pendingRelease() { // released before Gemini was ready
+  const t = setInterval(() => { if (S.ready) { clearInterval(t); finishSpeaking(); } else if (!S.ws && !starting) clearInterval(t); }, 100);
+}
+$("stage").oncontextmenu = e => e.preventDefault();
+$("end").onclick = endSession;
+
+// DJ button: shown while a Music Assistant speaker plays; tapping it opens a DJ chat about what's on.
+const playing = () => S.home?.entities.find(e => e[8] && e[3] === "playing");
+async function refreshHome() {
+  try { S.home = await loadHome(); } catch {}
+  $("dj").classList.toggle("off", !playing());
+}
+// shortcut: polls every 30 s while the page is open and idle; subscribe to state changes if that's too slow
+setInterval(() => { if (!document.hidden && S.state === "idle" && signedIn()) refreshHome(); }, 30000);
+$("dj").onclick = () => {
+  const p = playing();
+  if (!p) return refreshHome();
+  audio.prime();
+  if (!S.ws) startSession();
+  sendText(`(The user tapped the DJ button.) ${p[1]} is playing${p[9] ? ` "${p[9]}"` : ""}${p[10] ? " by " + p[10] : ""}. ` +
+    "Talk to them like a warm radio DJ, in Hebrew unless they answer in English: one or two lines about what's on, then ask what they want next: more like this, a different vibe, or louder or softer. Their answer is a DJ mode request.", true);
+};
+$("kbd").onclick = () => { const f = $("typed"); f.classList.toggle("on"); if (f.classList.contains("on")) $("text").focus(); };
+$("typed").onsubmit = e => {
+  e.preventDefault();
+  const t = $("text").value.trim();
+  if (!t) return;
+  $("text").value = "";
+  audio.prime();
+  if (!S.ws) startSession();
+  sendText(t);
+};
+
+// ================= Panels =================
+function openOnboard(step) {
+  $("onboard").classList.add("on");
+  if (step === "key") {
+    $("obTitle").textContent = "One last thing";
+    $("obText").innerHTML = 'Paste a Gemini API key from <a style="color:var(--accent)" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>. It is saved in your Home Assistant account, not on this phone, so you only do this once.';
+    $("obKey").hidden = false;
+    $("obBtn").textContent = "Save";
+  }
+}
+$("obBtn").onclick = async () => {
+  if ($("obKey").hidden) return signIn();
+  const key = $("obKeyInput").value.trim();
+  if (!key) return;
+  cfg.gemKey = key; save();
+  $("obBtn").textContent = "Saving…";
+  try { await storeAccount(); $("onboard").classList.remove("on"); $("obKeyInput").value = ""; }
+  catch (err) { $("obBtn").textContent = "Save"; $("obText").textContent = err.message; }
+};
+
+for (const v of VOICES) $("sVoice").add(new Option(v, v));
+$("gear").onclick = async () => {
+  // A key still shown here may be stale: ask Home Assistant first, which removes it if the server has one.
+  if (cfg.gemKey && tokenSource !== "server") await liveToken().catch(() => {});
+  $("sName").value = cfg.name; $("sVoice").value = cfg.voice; $("sInstr").value = cfg.instructions || ""; $("sUser").value = cfg.userName || ""; $("sKey").value = cfg.gemKey || "";
+  const sel = $("sRoom"); sel.length = 1;
+  for (const a of S.home?.areas || []) sel.add(new Option(a, a));
+  sel.value = cfg.room;
+  const note = $("keyNote");
+  note.className = "note" + (tokenSource === "server" ? " good" : "");
+  note.textContent = tokenSource === "server" ? "Home Assistant keeps the key on the server and hands this phone short-lived passes. Not needed here."
+    : "Used to create a short-lived pass for each conversation. Saved in your Home Assistant account.";
+  $("settings").classList.add("on");
+};
+$("sClose").onclick = () => $("settings").classList.remove("on");
+$("settings").onclick = e => { if (e.target === $("settings")) $("settings").classList.remove("on"); };
+$("sSave").onclick = async () => {
+  cfg.name = $("sName").value.trim() || DEFAULTS.name; cfg.voice = $("sVoice").value; cfg.room = $("sRoom").value;
+  cfg.instructions = $("sInstr").value.trim(); cfg.userName = $("sUser").value.trim().slice(0, 40); cfg.gemKey = $("sKey").value.trim();
+  save(); S.noVoice = false;
+  $("title").textContent = cfg.name;
+  $("sSave").textContent = "Saving…";
+  try { await storeAccount(); $("settings").classList.remove("on"); }
+  catch (err) { $("keyNote").textContent = err.message; }
+  $("sSave").textContent = "Save";
+};
+$("sOut").onclick = () => {
+  endSession();
+  for (const k of ["refresh", "access", "expires", "haToken", "gemKey"]) delete cfg[k];
+  save(); location.reload();
+};
+
+// ================= Orb =================
+const cv = $("orb"), cx2 = cv.getContext("2d");
+const HUES = { idle: [205, 0.35], connecting: [205, 0.6], listening: [192, 1], thinking: [258, 1], speaking: [186, 1], error: [356, 0.8] };
+const orb = { t: 0, lv: 0, hue: 205, sat: 0.35, spin: 0, parts: Array.from({ length: 70 }, () => ({ a: Math.random() * 6.283, r: Math.random(), s: 0.2 + Math.random() * 0.8 })) };
+const fbuf = new Uint8Array(128), tbuf = new Uint8Array(256);
+function levelOf(an) { an.getByteTimeDomainData(tbuf); let s = 0; for (const v of tbuf) s += ((v - 128) / 128) ** 2; return Math.sqrt(s / tbuf.length); }
+
+function frame() {
+  const dpr = Math.min(devicePixelRatio || 1, 2), w = innerWidth, h = innerHeight;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  const c = cx2; c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  orb.t += 1 / 60; const t = orb.t, st = S.state;
+  let target, an = null;
+  if (st === "listening" && audio.inAn) { an = audio.inAn; target = Math.min(1, S.micRms * 7); }
+  else if (st === "speaking" && audio.outAn) { an = audio.outAn; target = Math.min(1, levelOf(an) * 5); }
+  else if (st === "thinking") target = 0.32 + 0.1 * Math.sin(t * 5);
+  else if (st === "connecting") target = 0.18 + 0.06 * Math.sin(t * 8);
+  else target = 0.08 + 0.04 * Math.sin(t * 1.3);
+  orb.lv += (target - orb.lv) * (target > orb.lv ? 0.3 : 0.07);
+  const [hue, sat] = HUES[st] || HUES.idle;
+  orb.hue += (hue - orb.hue) * 0.06; orb.sat += (sat - orb.sat) * 0.06;
+  const lv = orb.lv, H = orb.hue, A = orb.sat;
+  if (an) an.getByteFrequencyData(fbuf);
+
+  c.globalCompositeOperation = "source-over";
+  c.fillStyle = "rgba(3,5,8,0.34)"; c.fillRect(0, 0, w, h);
+  const x = w / 2, y = h * 0.4, R = Math.min(w, h * 0.75) * 0.21;
+  c.globalCompositeOperation = "lighter";
+
+  let g = c.createRadialGradient(x, y, 0, x, y, R * 3.2);
+  g.addColorStop(0, `hsla(${H},90%,55%,${(0.08 + lv * 0.22) * A})`); g.addColorStop(1, "hsla(0,0%,0%,0)");
+  c.fillStyle = g; c.fillRect(0, 0, w, h);
+
+  const cr = R * (0.42 + lv * 0.42);
+  g = c.createRadialGradient(x, y, 0, x, y, cr * 1.7);
+  g.addColorStop(0, `hsla(${H},100%,94%,${0.85 * A})`); g.addColorStop(0.22, `hsla(${H},95%,68%,${0.5 * A})`); g.addColorStop(1, "hsla(0,0%,0%,0)");
+  c.fillStyle = g; c.beginPath(); c.arc(x, y, cr * 1.7, 0, 6.283); c.fill();
+
+  for (let k = 0; k < 3; k++) {
+    c.beginPath();
+    for (let i = 0; i <= 120; i++) {
+      const a = i / 120 * 6.283;
+      let n = Math.sin(a * (3 + k) + t * (0.9 + k * 0.5)) * 0.025 + Math.sin(a * (7 - k) - t * 1.7) * 0.015;
+      if (an) n += (fbuf[Math.floor((i % 60) / 60 * 48) + 2] / 255) * lv * 0.32;
+      const rr = R * (1 + k * 0.07) * (1 + n + lv * 0.12);
+      const px = x + Math.cos(a) * rr, py = y + Math.sin(a) * rr;
+      i ? c.lineTo(px, py) : c.moveTo(px, py);
+    }
+    c.strokeStyle = `hsla(${H + k * 8},95%,${70 + k * 6}%,${(0.55 - k * 0.14) * A})`;
+    c.lineWidth = 1.6 - k * 0.3; c.stroke();
+  }
+
+  orb.spin += st === "thinking" ? 0.045 : st === "connecting" ? 0.03 : 0.004 + lv * 0.01;
+  c.lineWidth = 3; c.lineCap = "round";
+  for (let i = 0; i < 48; i++) {
+    const a = orb.spin + i * 6.283 / 48, on = (Math.sin(i * 1.7 + t * 2.2) + 1) / 2;
+    c.strokeStyle = `hsla(${H},90%,72%,${(0.06 + on * 0.5 * (0.25 + lv)) * A})`;
+    c.beginPath(); c.arc(x, y, R * 1.42, a, a + 0.075); c.stroke();
+  }
+  c.lineWidth = 1;
+  for (let i = 0; i < 120; i++) {
+    const a = -orb.spin * 0.6 + i * 6.283 / 120, l = i % 10 === 0 ? 9 : 4;
+    c.strokeStyle = `hsla(${H},60%,70%,${(i % 10 === 0 ? 0.22 : 0.08) * A})`;
+    c.beginPath(); c.moveTo(x + Math.cos(a) * R * 1.62, y + Math.sin(a) * R * 1.62);
+    c.lineTo(x + Math.cos(a) * (R * 1.62 + l), y + Math.sin(a) * (R * 1.62 + l)); c.stroke();
+  }
+  for (const p of orb.parts) {
+    p.a += 0.002 * p.s + (st === "thinking" ? 0.01 : 0);
+    p.r += 0.0015 * p.s * (0.4 + lv * 3);
+    if (p.r > 1) { p.r = 0; p.a = Math.random() * 6.283; }
+    const rr = R * (1.15 + p.r * 1.3), al = Math.sin(p.r * 3.14) * (0.15 + lv * 0.6) * A;
+    c.fillStyle = `hsla(${H},90%,80%,${al})`;
+    c.beginPath(); c.arc(x + Math.cos(p.a) * rr, y + Math.sin(p.a) * rr, 1.1 + p.s, 0, 6.283); c.fill();
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// ================= Start =================
+window.homeVoiceAssist = () => { // called by the Android app when the side button is pressed
+  if (S.ws) { if (S.speaking) { audio.flush(); S.dropOutput = true; S.speaking = false; setState("listening"); } return; }
+  startSession();
+};
+
+async function start() {
+  $("title").textContent = cfg.name;
+  const params = new URLSearchParams(location.search);
+  const code = params.get("code");
+  if (code) {
+    history.replaceState(null, "", location.pathname);
+    await tokenRequest({ grant_type: "authorization_code", code });
+    cfg.haToken = ""; // the account sign-in replaces the old token
+    save();
+  }
+  if (!signedIn()) return openOnboard("signin");
+  await loadAccount();
+  $("title").textContent = cfg.name;
+  if (params.has("assist")) startSession(); // opened from the side button
+  await refreshHome();
+}
+document.addEventListener("visibilitychange", () => { if (document.hidden) endSession(); else if (signedIn()) refreshHome(); });
+start().catch(err => showError(err.message));
+</script>
+</body>
+</html>
