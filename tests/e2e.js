@@ -264,7 +264,13 @@ const sine = (sec, f) => { const n = 24000 * sec, b = Buffer.alloc(n * 2); for (
   music = ["playing", "Tel Aviv", "Omer Adam"];
   await js(`refreshHome()`); await sleep(300);
   check("DJ button shows while music plays", !(await js(`$("dj").classList.contains("off")`)));
-  await js(`$("dj").click(); 1`); await sleep(1500);
+  const djIn = async language => { await js(`Object.defineProperty(navigator, "language", { value: "${language}", configurable: true }); $("dj").click(); 1`); await sleep(1500); };
+  for (const [code, name] of [["en-US", "English"], ["iw-IL", "Hebrew"]]) { // some Android versions call Hebrew "iw"
+    await djIn(code);
+    check("DJ speaks the phone's language first: " + name, await js(`__gem.sent.filter(m => m.realtimeInput?.text).pop()?.realtimeInput.text.includes("Speak ${name} first")`));
+    await js(`endSession(); 1`); await sleep(300);
+  }
+  await djIn("he-IL");
   const djText = await js(`__gem.sent.filter(m => m.realtimeInput?.text).map(m => m.realtimeInput.text).pop() || ""`);
   check("DJ button opens a DJ chat about the song", await js(`document.body.dataset.state`) !== "idle" && djText.includes("DJ button") && djText.includes('"Tel Aviv" by Omer Adam'), djText.slice(0, 80));
   check("DJ button hides during the chat", await js(`getComputedStyle($("dj")).opacity`) === "0");

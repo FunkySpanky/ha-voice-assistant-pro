@@ -938,8 +938,9 @@ $("dj").onclick = () => {
   if (!p) return refreshHome();
   audio.prime();
   if (!S.ws) startSession();
+  const language = new Intl.DisplayNames(["en"], { type: "language" }).of(navigator.language.split("-")[0]); // the phone's language
   sendText(`(The user tapped the DJ button.) ${p[1]} is playing${p[9] ? ` "${p[9]}"` : ""}${p[10] ? " by " + p[10] : ""}. ` +
-    "Talk to them like a warm radio DJ, in Hebrew unless they answer in English: one or two lines about what's on, then ask what they want next: more like this, a different vibe, or louder or softer. Their answer is a DJ mode request.", true);
+    `Talk to them like a warm radio DJ. Speak ${language} first, then whatever language they answer in: one or two lines about what's on, then ask what they want next: more like this, a different vibe, or louder or softer. Their answer is a DJ mode request.`, true);
 };
 $("kbd").onclick = () => { const f = $("typed"); f.classList.toggle("on"); if (f.classList.contains("on")) $("text").focus(); };
 $("typed").onsubmit = e => {
