@@ -102,7 +102,6 @@ Menu names differ between phones:
 
 - Most testing is automated, with a simulated microphone, Gemini and Home Assistant. Real-world use so far is one home and one phone model.
 - The app is not in the Play Store, so Android warns you when you install it.
-- The DJ button greets you in Hebrew, and switches if you answer in English.
 - No repeating schedules.
 - Some on-screen text is English only.
 
@@ -115,6 +114,10 @@ The page skips entities whose id matches a pattern in your Home Assistant accoun
 - `index.html` is the whole assistant: no build step, no dependencies.
 - `tests/e2e.js` runs it in headless Chrome against simulated services. It expects Windows with Chrome and a recent Node.js: `node tests/e2e.js index.html <output folder> server|account|badvoice`
 - `android/build.sh` builds the APK without Gradle. To build your own, use your own signing key.
+
+## License
+
+[MIT](LICENSE).
 
 ## Disclaimer
 
