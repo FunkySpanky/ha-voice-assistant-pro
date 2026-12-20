@@ -18,7 +18,7 @@ KEY="$T/home-voice.keystore"
 
 rm -rf build && mkdir -p build/classes build/dex
 "$B/aapt2.exe" link -o build/unsigned.apk --manifest AndroidManifest.xml -I "$SDKJAR" \
-  --min-sdk-version 26 --target-sdk-version 34 --version-code 3 --version-name 3.0
+  --min-sdk-version 26 --target-sdk-version 34 --version-code 4 --version-name 4.0
 "$J/javac" -nowarn --release 11 -classpath "$SDKJAR" -d build/classes src/com/homevoice/app/*.java
 "$J/java" -cp "$(cygpath -w "$B/lib/d8.jar")" com.android.tools.r8.D8 --min-api 26 --lib "$SDKJAR" \
   --output build/dex $(find build/classes -name '*.class')

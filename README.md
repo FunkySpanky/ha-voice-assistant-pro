@@ -17,10 +17,13 @@ A real-time voice assistant for Home Assistant, in Hebrew and English. You talk,
 - **Real conversation.** Speech in, speech out, through Google's Gemini Live. No wake word: tap the orb or press the phone's side button. You can interrupt it.
 - **Hebrew and English**, also mixed. It answers in the language you used.
 - **Controls your home.** Lights, switches, climate, covers, fans, media players, scenes, scripts, buttons, vacuums, locks and alarms. It also answers questions about sensors and states.
-- **Asks before risky actions.** Locks, alarms, covers, and anything named garage, gate or boiler need a spoken "yes" or a tap on Confirm.
+- **Asks before risky actions.** Locks, alarms, covers, and switches, buttons, scenes or scripts with names like door, gate, garage, boiler or restart need a tap on Confirm. A spoken "yes" is not enough. You can mark more devices.
+- **Shows switches when it's unclear.** "The light" in a room with three lights: tap the one you mean.
+- **For the whole family.** Invite people with a link or QR code, and let each person control only what they see on your dashboard.
 - **Timers and one-time schedules.** "Turn on the fan in 5 minutes and off at sunrise." They run in Home Assistant, also with the app closed.
 - **Music and DJ mode** (with Music Assistant). Ask for a song, or describe a vibe and it picks a set.
 - **Whisper mode.** Whisper, and it whispers back at a lower volume.
+- **A butler's manner.** It may suggest something useful, but acts only when asked.
 - **Personal.** Choose its name and voice, what it calls you, and your own instructions.
 - **No long-lived Home Assistant token.** You sign in with your normal Home Assistant account.
 
@@ -31,7 +34,7 @@ A real-time voice assistant for Home Assistant, in Hebrew and English. You talk,
 - An Android 8 or newer phone for the app. Without it, the page also opens in a browser, over https.
 - Optional: Music Assistant for music, and the Home Assistant phone app for timer alerts.
 
-**About the free Gemini tier:** when checked in December 2026 it allowed about 20 requests a day. That runs out quickly. Check Google's current limits and prices.
+**About the free Gemini tier:** it has a small daily limit, shared by everyone who uses your key. Published numbers differ, so check the limit for your own project in Google AI Studio before inviting people.
 
 ## Installation
 
@@ -53,7 +56,7 @@ If the `www` folder did not exist before, restart Home Assistant once.
 
 ### 2. Install the Android app
 
-Download `home-voice.apk` from the latest release, open it on the phone, and allow installs from that source. The app asks for your Home Assistant address:
+Download `home-voice.apk` from the latest release, open it on the phone, and allow installs from that source. The app lists the Home Assistant it finds on your Wi-Fi. Choose it, or type an address:
 
 | You type | How it connects |
 |---|---|
@@ -62,7 +65,7 @@ Download `home-voice.apk` from the latest release, open it on the phone, and all
 | `100.x.y.z:8123` | Tailscale, works wherever Tailscale is on |
 | `https://my.domain:8443` | Any other https address |
 
-Then sign in with your Home Assistant account and allow the microphone.
+Then sign in with your Home Assistant account and allow the microphone. To use another address later: Settings → Change address.
 
 ### 3. Add the Gemini key
 
@@ -72,7 +75,17 @@ Then sign in with your Home Assistant account and allow the microphone.
   2. Add [`ha/configuration-snippet.yaml`](ha/configuration-snippet.yaml) to `configuration.yaml`, and restart.
   3. Create a script with the id `home_voice_token` from [`ha/script-home_voice_token.yaml`](ha/script-home_voice_token.yaml).
 
-### 4. Open it with the power button (optional)
+### 4. Invite your family (optional)
+
+- Each person needs their own Home Assistant account. It doesn't have to be an administrator, except to create timers and schedules.
+- Use the safer key setup from step 3, or each person is asked for a Gemini key.
+- Settings → **Invite family** shows a link and a QR code. They hold your home's address and nothing secret. The page it opens installs the app and connects it.
+- Settings → **Home rules** (administrators only):
+  - Choose a dashboard. Everyone who isn't an administrator can then use only the devices on the views they are allowed to see there. Subviews are ignored.
+  - **Also allow** adds devices that are not on the dashboard.
+  - **Needs a tap** marks more devices as risky.
+
+### 5. Open it with the power button (optional)
 
 Menu names differ between phones:
 - Settings → Apps → Default apps → Digital assistant app → **Home Voice**.
@@ -81,6 +94,7 @@ Menu names differ between phones:
 ### Updating and removing
 
 - **Update:** run the installer again. Install a new APK only when a release says the app changed.
+- **From version 3 to 4:** install both the new page and the new APK. Until the APK is updated, a phone has no Change address button and can't open invitations.
 - **Remove:** delete `config/www/voice`, uninstall the app, and remove the script and settings from step 3 if you added them. Delete leftover schedules under Settings → Automations.
 
 ## Timers and schedules
@@ -95,7 +109,8 @@ Menu names differ between phones:
 
 - **Google receives** your voice during a conversation, and a list of your devices with their names, areas and states. Google says that free-tier data may be used to improve its products. Read its terms.
 - **Plain http is not encrypted.** Wi-Fi addresses without https send traffic, including your sign-in, in the clear on your network. Tailscale encrypts it. The app passes http through a small relay inside the phone, because Android allows the microphone only on https or on the phone itself.
-- **It acts with your account's rights.** The confirmation step is a safeguard in the page, not a security boundary. Consider signing in with an account that can't reach sensitive devices.
+- **It acts with your account's rights.** Confirm cards and Home rules are safeguards in the page, not a security boundary: the same account can still control every device elsewhere in Home Assistant.
+- **Signing out** also ends the sign-in in Home Assistant.
 - **Voice recognition makes mistakes.** It can mishear you, or react to a TV or to someone else in the room.
 
 ## Known limits
