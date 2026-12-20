@@ -13,6 +13,7 @@
 - **Clearer listening.** "One moment…", then "Listening, speak now" as soon as the microphone is open, then "Got it…". What you say while it is still connecting is kept.
 - **New address screen.** It finds Home Assistant on your Wi-Fi. Settings → Change address opens it again.
 - Settings show how long the last start took.
+- **An app icon:** the glowing orb. On Android 13 and newer it also follows your themed icons.
 
 **Changed**
 - **Risky actions need a tap on Confirm.** A spoken "yes" no longer works. More devices count as risky, such as switches and scripts named door or restart, and groups and scenes that hold a risky device.

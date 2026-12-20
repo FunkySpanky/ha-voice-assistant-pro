@@ -17,7 +17,8 @@ KEY="$T/home-voice.keystore"
   -alias k -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Home Voice"
 
 rm -rf build && mkdir -p build/classes build/dex
-"$B/aapt2.exe" link -o build/unsigned.apk --manifest AndroidManifest.xml -I "$SDKJAR" \
+"$B/aapt2.exe" compile --dir res -o build/res.zip
+"$B/aapt2.exe" link -o build/unsigned.apk --manifest AndroidManifest.xml -I "$SDKJAR" build/res.zip \
   --min-sdk-version 26 --target-sdk-version 34 --version-code 4 --version-name 4.0
 "$J/javac" -nowarn --release 11 -classpath "$SDKJAR" -d build/classes src/com/homevoice/app/*.java
 "$J/java" -cp "$(cygpath -w "$B/lib/d8.jar")" com.android.tools.r8.D8 --min-api 26 --lib "$SDKJAR" \
