@@ -54,7 +54,7 @@ const MOCK = `(() => {
       }
       setTimeout(() => {
         if (m.type === "auth") return this.emit({ type: "auth_ok" });
-        if (m.type === "frontend/get_user_data") return this.emit({ type: "result", success: true, result: { value: { name: "Atlas", gemKey: "KEY123", voice: "Charon", userName: "Dana" } } });
+        if (m.type === "frontend/get_user_data") return this.emit({ type: "result", success: true, result: { value: m.key === "home_voice_link" ? { mode: "gemini" } : { name: "Atlas", gemKey: "KEY123", voice: "Charon", userName: "Dana" } } });
         if (m.type === "auth/current_user") return this.emit({ type: "result", success: true, result: { id: "user-dana" } });
         if (m.type === "call_service") return MODE === "server" ? this.emit({ type: "result", success: true, result: { response: { token: "auth_tokens/srv" } } })
           : this.emit({ type: "result", success: false, error: { code: "not_found", message: "Action script.home_voice_token not found." } });
@@ -65,7 +65,7 @@ const MOCK = `(() => {
 })();`;
 
 fs.rmSync(path.resolve(OUT, "profile-" + MODE, "DevToolsActivePort"), { force: true }); // a stale one points at an old port
-const chrome = spawn("C:/Program Files/Google/Chrome/Application/chrome.exe", ["--headless=new", "--remote-debugging-port=0",
+const chrome = spawn(process.env.CHROME || "C:/Program Files/Google/Chrome/Application/chrome.exe", [...(process.env.CHROME_ARGS || "").split(" ").filter(Boolean), "--headless=new", "--remote-debugging-port=0",
   "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", "--autoplay-policy=no-user-gesture-required",
   "--user-data-dir=" + path.resolve(OUT, "profile-" + MODE), "--no-first-run", "about:blank"]);
 const sleep = ms => new Promise(r => setTimeout(r, ms));

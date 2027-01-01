@@ -1,0 +1,1 @@
+{"domain": "fake_speech", "name": "Fake speech", "version": "1", "config_flow": true, "dependencies": ["conversation", "stt", "tts"], "codeowners": [], "documentation": "https://example.com", "iot_class": "calculated", "requirements": []}

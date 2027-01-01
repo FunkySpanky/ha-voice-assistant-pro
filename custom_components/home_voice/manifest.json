@@ -1,0 +1,15 @@
+{
+  "domain": "home_voice",
+  "name": "Home Voice",
+  "categories": ["ai_voice.voice_assistants"],
+  "codeowners": ["@FunkySpanky"],
+  "config_flow": true,
+  "dependencies": ["assist_pipeline", "frontend", "http"],
+  "documentation": "https://github.com/FunkySpanky/ha-voice-assistant-pro",
+  "integration_type": "service",
+  "iot_class": "cloud_push",
+  "issue_tracker": "https://github.com/FunkySpanky/ha-voice-assistant-pro/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "4.0.0-beta.1"
+}
