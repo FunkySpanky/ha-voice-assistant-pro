@@ -1,0 +1,10 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Home Voice",
+        "description": "מוסיף את Home Voice לסרגל הצד. בפתיחה הראשונה בוחרים בין Home Assistant Link ל-Gemini Live."
+      }
+    }
+  }
+}

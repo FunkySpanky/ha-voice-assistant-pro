@@ -1,0 +1,10 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Home Voice",
+        "description": "Adds Home Voice to the sidebar. You choose Home Assistant Link or Gemini Live when you first open it."
+      }
+    }
+  }
+}

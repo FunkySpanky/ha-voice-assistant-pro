@@ -82,6 +82,9 @@
   .note.good { color:#7fe0a8; }
   #onboard .sheet { border-radius:28px; margin:auto 16px; text-align:center; }
   #onboard { align-items:center; }
+  .pick { display:block; width:100%; margin-top:12px; text-align:start; }
+  .pick small { display:block; margin-top:4px; font-size:13px; line-height:1.4; opacity:.75; }
+  [hidden] { display:none !important; }
 </style>
 </head>
 <body data-state="idle">
@@ -104,20 +107,34 @@
 <section id="onboard" class="panel"><div class="sheet">
   <h2 id="obTitle">Connect your home</h2>
   <p id="obText">Sign in with your Home Assistant account. Nothing else to set up on this phone.</p>
+  <div id="obMode" hidden>
+    <button id="obLink" class="btn pick">Home Assistant Link<small>Link hears and speaks, your Assist assistant answers. Needs a Link subscription, no Google key.</small></button>
+    <button id="obGem" class="btn ghost pick">Gemini Live<small>Free-flowing talk, DJ mode and schedules. Needs a Gemini API key from Google.</small></button>
+  </div>
   <div id="obKey" hidden><label>Gemini API key</label><input id="obKeyInput" type="password" autocomplete="off" placeholder="Paste once — kept in your Home Assistant account"></div>
-  <div class="row"><button id="obBtn" class="btn">Sign in with Home Assistant</button></div>
+  <div id="obGo" class="row"><button id="obBtn" class="btn">Sign in with Home Assistant</button></div>
 </div></section>
 
 <section id="settings" class="panel"><div class="sheet">
   <h2>Settings</h2>
   <p>Kept in your Home Assistant account, so every phone and speaker gets the same assistant.</p>
   <label>Assistant name</label><input id="sName">
+  <label for="sMode">Voice service</label><select id="sMode"><option value="link">Home Assistant Link (Assist)</option><option value="gemini">Gemini Live</option></select>
+  <div id="sLinkBox">
+  <label for="sPipe">Assist assistant</label><select id="sPipe"></select>
+  <div id="pipeNote" class="note"></div>
+  <label for="sFollow">After an answer</label><select id="sFollow"><option value="">Listen again only if it asked something</option><option value="1">Always listen again</option></select>
+  <div class="note">Assist controls only the devices you exposed to it, and acts at once: this page can't ask before it opens a lock or a garage. Choose the devices in Home Assistant under <a style="color:var(--accent)" href="/config/voice-assistants/expose" target="_blank" rel="noopener">Settings → Voice assistants → Expose</a>.</div>
+  </div>
+  <div id="sGemBox">
   <label>What should it call you?</label><input id="sUser" dir="auto" placeholder="Your name">
   <label>Voice</label><select id="sVoice"></select>
   <label>I'm usually in</label><select id="sRoom"><option value="">No fixed room</option></select>
   <label>Custom instructions</label><textarea id="sInstr" dir="auto" placeholder="How it should talk to you"></textarea>
   <label>Gemini API key</label><input id="sKey" type="password" autocomplete="off">
   <div id="keyNote" class="note"></div>
+  </div>
+  <div id="sError" class="note" role="alert"></div>
   <div class="row"><button id="sSave" class="btn">Save</button><button id="sClose" class="btn ghost">Close</button></div>
   <div class="row"><button id="sOut" class="btn ghost">Sign out</button></div>
 </div></section>
@@ -130,9 +147,11 @@ const LIVE_URL = "wss://generativelanguage.googleapis.com/ws/google.ai.generativ
 const VOICES = ["Charon", "Orus", "Fenrir", "Puck", "Kore", "Aoede", "Leda", "Zephyr"];
 const DEFAULTS = {
   name: "Atlas", voice: "Charon", room: "", instructions: "", userName: "", gemKey: "",
+  mode: "", pipeline: "", followUp: "",
   ignore: "_identify$|_learn$|^script\\.home_voice_token$", // each home can override this in its account
 };
 const SHARED = ["name", "voice", "room", "instructions", "userName", "gemKey", "ignore"]; // kept in the Home Assistant account
+const LINK_KEYS = ["mode", "pipeline", "followUp"]; // kept apart: versions before 4 would erase them
 const cfg = Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem("homeVoice") || "{}"));
 const save = () => localStorage.setItem("homeVoice", JSON.stringify(cfg));
 
@@ -158,7 +177,8 @@ const isRisky = a => /^(lock|alarm_control_panel|cover)\./.test(a.entity_id) || 
 // ================= Home Assistant =================
 const haBase = () => location.origin;
 const clientId = () => location.origin + "/";
-const signedIn = () => Boolean(cfg.refresh || cfg.haToken);
+let hassAuth = null; // in the sidebar, Home Assistant's own sign-in is used
+const signedIn = () => Boolean(hassAuth || cfg.refresh || cfg.haToken);
 
 function signIn() {
   location.href = "/auth/authorize?client_id=" + encodeURIComponent(clientId()) +
@@ -180,6 +200,10 @@ async function tokenRequest(fields) {
 }
 
 async function accessToken() {
+  if (hassAuth) {
+    if (hassAuth.expired) await hassAuth.refreshAccessToken();
+    return hassAuth.accessToken;
+  }
   if (!cfg.refresh) return cfg.haToken; // a token saved by an earlier version
   if (!(Date.now() < cfg.expires)) await tokenRequest({ grant_type: "refresh_token", refresh_token: cfg.refresh });
   return cfg.access;
@@ -216,10 +240,13 @@ async function ha(path, body, method = "POST") {
 }
 
 async function loadAccount() {
-  const v = (await haCommand({ type: "frontend/get_user_data", key: "home_voice" }))?.value || {};
+  const [v, l] = (await Promise.all(["home_voice", "home_voice_link"].map(key => haCommand({ type: "frontend/get_user_data", key })))).map(r => r?.value || {});
+  for (const k of LINK_KEYS) cfg[k] = l[k] || "";
   for (const k of SHARED) if (v[k] !== undefined) cfg[k] = v[k] || (k === "name" || k === "voice" ? DEFAULTS[k] : "");
   save();
 }
+const storeLink = () => haCommand({ type: "frontend/set_user_data", key: "home_voice_link",
+  value: Object.fromEntries(LINK_KEYS.map(k => [k, cfg[k] || ""])) });
 const storeAccount = () => haCommand({ type: "frontend/set_user_data", key: "home_voice",
   value: Object.fromEntries(SHARED.map(k => [k, cfg[k] || ""])) });
 
@@ -601,7 +628,21 @@ const audio = {
   },
   quiet(on) { if (this.vol) this.vol.gain.value = on ? 0.35 : 1; },
   play(f32) { this.player?.port.postMessage(f32, [f32.buffer]); },
-  flush() { this.player?.port.postMessage("flush"); },
+  // An answer that Home Assistant serves as a file or stream. ended(ok) is called once, unless stopUrl came first.
+  playUrl(url, ended) {
+    if (!this.el) { this.el = new Audio(); this.out.createMediaElementSource(this.el).connect(this.outAn); }
+    const el = this.el, done = ok => { el.onended = el.onerror = null; ended(ok); };
+    el.onended = () => done(true);
+    el.onerror = () => done(false);
+    el.src = new URL(url, haBase()).href;
+    el.play().catch(err => { if (err.name !== "AbortError" && el.onerror) done(false); });
+  },
+  stopUrl() {
+    if (!this.el) return;
+    this.el.onended = this.el.onerror = null;
+    this.el.pause(); this.el.removeAttribute("src"); this.el.load();
+  },
+  flush() { this.stopUrl(); this.player?.port.postMessage("flush"); },
   chime(up) {
     const t = this.out.currentTime, g = this.out.createGain();
     g.connect(this.vol || this.out.destination);
@@ -613,10 +654,13 @@ const audio = {
   }
 };
 
-function pcm16b64(f) {
+function pcm16(f) {
   const b = new Int16Array(f.length);
   for (let i = 0; i < f.length; i++) { const v = Math.max(-1, Math.min(1, f[i])); b[i] = v < 0 ? v * 32768 : v * 32767; }
-  const u8 = new Uint8Array(b.buffer); let s = "";
+  return new Uint8Array(b.buffer);
+}
+function pcm16b64(f) {
+  const u8 = pcm16(f); let s = "";
   for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, i + 8192));
   return btoa(s);
 }
@@ -727,6 +771,7 @@ function send(msg) { if (S.ws?.readyState === 1) S.ws.send(JSON.stringify(msg));
 function sendText(text, quiet) {
   if (!quiet) { S.userTurns++; S.dropOutput = false; setCaption(text, ""); }
   if (!S.ready) { S.textQueue.push(text); return; }
+  if (S.link) return linkTurn(text);
   send({ realtimeInput: { text } });
   setState("thinking");
 }
@@ -735,6 +780,7 @@ function onMic(f32) {
   let sum = 0;
   for (let i = 0; i < f32.length; i++) sum += f32[i] * f32[i];
   S.micRms = Math.sqrt(sum / f32.length);
+  if (S.link) return linkMic(f32);
   if (Date.now() < S.holdEnd) return; // just told Gemini "I'm done": don't feed it the TV
   // Our own voice coming back through the speaker: only a clearly louder voice interrupts.
   const data = pcm16b64(S.speaking && S.micRms < 0.09 ? SILENCE : f32);
@@ -745,12 +791,15 @@ function onMic(f32) {
 let starting = false;
 async function startSession(opts = {}) {
   if (S.ws || starting) return;
+  if (!cfg.mode) { S.textQueue = []; return openOnboard("mode"); }
+  S.link = cfg.mode === "link";
   starting = true; S.cancelled = false;
   setState("connecting");
   setCaption("", "");
   $("hint").textContent = "Tap to talk";
   try {
     await audio.prime();
+    if (S.link) return await linkStart(opts);
     const [token, home] = await Promise.all([liveToken(), loadHome(), audio.openMic(onMic)]);
     S.home = home;
     if (S.cancelled) throw Object.assign(new Error(""), { cancelled: true }); // left during start
@@ -871,9 +920,16 @@ function onDrained() {
   if (S.ws && S.state === "speaking") setState("listening");
 }
 
+// Stop the answer and listen again.
+function interrupt() {
+  audio.flush(); S.dropOutput = true; S.speaking = false;
+  if (S.link) linkListen(); else setState("listening");
+}
+
 // The user says they're done: answer now instead of waiting for silence.
 function finishSpeaking() {
   if (!S.ready) return;
+  if (S.link) return linkFinish();
   send({ realtimeInput: { audioStreamEnd: true } });
   S.holdEnd = Date.now() + 4000;
   setState("thinking");
@@ -882,6 +938,7 @@ function finishSpeaking() {
 function teardown() {
   audio.quiet(false);
   const ws = S.ws;
+  link.turn = null;
   S.ws = null; S.ready = false; S.pre = []; S.textQueue = []; S.speaking = false; S.turnOpen = false; S.holdEnd = 0;
   clearTimeout(S.idleTimer); clearTimeout(S.thinkTimer); clearInterval(S.watch); S.pending.clear();
   audio.closeMic(); audio.flush();
@@ -896,6 +953,176 @@ function endSession() {
   setTimeout(() => { if (S.state === "idle") { $("you").textContent = ""; $("reply").textContent = ""; } }, 6000);
 }
 
+// ================= Home Assistant Link =================
+// Home Assistant runs the whole turn (speech to text, the Assist agent, text to speech) with the
+// engines of the chosen assistant. With Link as those engines, no other key or service is needed.
+const link = { id: 0, turn: null, pipe: null, conversation: null };
+const viaLink = engine => /^cloud$|^(stt|tts|conversation)\.home_assistant_(cloud|link)/.test(engine || "");
+const baseLanguage = tag => String(tag || "").toLowerCase().split("-")[0].replace(/^iw$/, "he"); // some Android versions call Hebrew "iw"
+
+async function linkPipelines() {
+  const { pipelines, preferred_pipeline } = await haCommand({ type: "assist_pipeline/pipeline/list" });
+  const mine = pipelines.filter(p => viaLink(p.stt_engine));
+  const automatic = mine.find(p => baseLanguage(p.stt_language) === baseLanguage(navigator.language))
+    || mine.find(p => p.id === preferred_pipeline) || mine[0] || pipelines.find(p => p.id === preferred_pipeline);
+  return { pipelines, automatic };
+}
+async function linkPipeline() {
+  const { pipelines, automatic } = await linkPipelines();
+  const p = pipelines.find(p => p.id === cfg.pipeline) || automatic;
+  if (!p) throw new Error("Home Assistant has no Assist assistant yet. Add one under Settings → Voice assistants.");
+  return p;
+}
+
+// Unlike haCommand, this connection stays open for the conversation.
+async function linkSocket() {
+  const token = await accessToken();
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(haBase().replace(/^http/, "ws") + "/api/websocket");
+    const fail = message => { clearTimeout(timer); ws.close(); reject(new Error(message)); };
+    const timer = setTimeout(() => fail("Home Assistant did not answer."), 10000);
+    ws.onerror = () => fail("Can't reach Home Assistant.");
+    ws.onmessage = e => {
+      const m = JSON.parse(e.data);
+      if (m.type === "auth_required") ws.send(JSON.stringify({ type: "auth", access_token: token }));
+      else if (m.type === "auth_invalid") fail("Home Assistant rejected the sign-in.");
+      else if (m.type === "auth_ok") {
+        clearTimeout(timer);
+        ws.onerror = null;
+        ws.onmessage = e => [].concat(JSON.parse(e.data)).forEach(onLink);
+        ws.onclose = () => { if (S.ws === ws) linkError("Lost the connection to Home Assistant."); };
+        resolve(ws);
+      }
+    };
+  });
+}
+
+async function linkStart(opts) {
+  const steps = [linkPipeline(), linkSocket(), opts.typed ? null : audio.openMic(onMic)];
+  try {
+    const [pipe, ws] = await Promise.all(steps);
+    if (S.cancelled) throw Object.assign(new Error(""), { cancelled: true }); // left during start
+    if (!opts.typed && !pipe.stt_engine) throw new Error(`"${pipe.name}" has no speech-to-text. Choose another assistant in Settings.`);
+    if (ws.readyState !== 1) throw new Error("Lost the connection to Home Assistant.");
+    if (link.pipe?.id !== pipe.id) link.conversation = null;
+    link.pipe = pipe; link.id = 0;
+    S.ws = ws; S.ready = true; S.lastModelAt = Date.now();
+    clearInterval(S.watch);
+    S.watch = setInterval(() => { if (S.state === "thinking" && Date.now() - S.lastModelAt > 45000) linkError("The assistant took too long to answer."); }, 1000);
+    const text = S.textQueue.splice(0).join("\n");
+    if (text) linkTurn(text);
+    else { audio.chime(true); linkTurn(); }
+  } catch (err) {
+    steps[1].then(ws => ws.close(), () => {});
+    steps[2]?.then(() => { if (!S.ws) audio.closeMic(); }, () => {}); // the microphone may open after another step failed
+    throw err;
+  }
+}
+
+const linkSend = m => S.ws?.readyState === 1 && S.ws.send(JSON.stringify({ id: ++link.id, ...m }));
+
+// One question and its answer. Without text, it listens.
+function linkTurn(text) {
+  const spoken = text === undefined;
+  if (link.turn && !link.turn.ended) linkSend({ type: "unsubscribe_events", subscription: link.turn.id }); // cancels it
+  link.turn = { id: link.id + 1, spoken, at: Date.now(), handler: null, heard: !spoken, finish: false, ended: false, url: "", playing: false, again: false };
+  S.lastModelAt = Date.now();
+  if (spoken) setCaption("", "");
+  linkSend({ type: "assist_pipeline/run", start_stage: spoken ? "stt" : "intent", end_stage: link.pipe.tts_engine ? "tts" : "intent",
+    input: spoken ? { sample_rate: 16000 } : { text }, pipeline: link.pipe.id, conversation_id: link.conversation });
+  setState(spoken ? "listening" : "thinking");
+}
+function linkListen() { if (audio.stream) { S.pre = []; linkTurn(); } else endSession(); }
+
+function linkMic(f32) {
+  const t = link.turn;
+  if (t?.heard) return;
+  const data = pcm16(f32);
+  if (!t || t.handler === null) { S.pre.push(data); if (S.pre.length > 125) S.pre.shift(); return; } // keep the first 5 s
+  linkAudio(data);
+  if (S.micRms > 0.02) armIdle(); // someone is talking
+  if (Date.now() - t.at > 60000) linkFinish(); // a TV can keep "talking" forever
+}
+function linkAudio(data) { // an empty one ends the recording
+  if (S.ws?.readyState !== 1) return;
+  const packet = new Uint8Array(data.length + 1);
+  packet[0] = link.turn.handler; packet.set(data, 1);
+  S.ws.send(packet);
+}
+function linkFinish() {
+  const t = link.turn;
+  if (!t || t.heard) return;
+  if (t.handler === null) { t.finish = true; return setState("thinking"); } // as soon as Home Assistant is ready
+  linkAudio(new Uint8Array(0));
+  t.heard = true;
+  setState("thinking");
+}
+
+function linkPlay(url) {
+  const t = link.turn;
+  if (!url || t.playing) return;
+  t.playing = true;
+  S.speaking = true;
+  setState("speaking");
+  audio.playUrl(url, ok => {
+    if (link.turn !== t) return;
+    if (!ok) card({ entity_id: "media_player.", name: "Voice" }, "err", "Couldn't play the answer");
+    linkDone();
+  });
+}
+function linkDone() {
+  S.speaking = false;
+  if ((link.turn.again || cfg.followUp) && audio.stream) { audio.chime(true); linkListen(); }
+  else endSession();
+}
+
+const LINK_ERRORS = {
+  "stt-no-text-recognized": "I didn't catch that.",
+  "cloud-auth-failed": "Home Assistant Link isn't signed in, or the subscription has ended.",
+  "stt-stream-failed": "Speech recognition failed. Check that Home Assistant Link is connected.",
+  "stt-provider-missing": "This assistant's speech-to-text is not available. Choose another one in Settings.",
+  "pipeline-not-found": "This assistant no longer exists. Choose another one in Settings.",
+  "tts-not-supported": "This assistant's voice is not available. Choose another one in Settings.",
+  "timeout": "The assistant took too long to answer."
+};
+function linkError(message) { teardown(); showError(message); }
+
+function onLink(m) {
+  const t = link.turn;
+  if (!t || m.id !== t.id) return; // an earlier turn
+  S.lastModelAt = Date.now();
+  if (m.type === "result") { if (!m.success) linkError(LINK_ERRORS[m.error?.code] || m.error?.message || "Home Assistant error"); return; }
+  const { type, data } = m.event || {};
+  if (type === "run-start") {
+    link.conversation = data.conversation_id;
+    t.url = data.tts_output?.url || "";
+    if (!t.spoken) return;
+    t.handler = data.runner_data.stt_binary_handler_id;
+    for (const chunk of S.pre.splice(0)) linkAudio(chunk);
+    if (t.finish) linkFinish();
+  }
+  else if (type === "stt-vad-end") { t.heard = true; setState("thinking"); }
+  else if (type === "stt-end") { t.heard = true; S.userTurns++; setCaption(data.stt_output.text); setState("thinking"); }
+  else if (type === "intent-progress") {
+    const delta = data.chat_log_delta;
+    if (delta?.role) t.talking = delta.role === "assistant";
+    if (delta?.role === "assistant") setCaption(undefined, "");
+    if (delta?.content && t.talking) setCaption(undefined, S.reply + delta.content);
+    if (data.tts_start_streaming) linkPlay(t.url); // the voice starts while the answer is still being written
+  }
+  else if (type === "intent-end") {
+    const out = data.intent_output, speech = out.response.speech?.plain?.speech;
+    link.conversation = out.conversation_id || link.conversation;
+    t.again = out.continue_conversation === true;
+    if (speech) setCaption(undefined, speech);
+    for (const [list, cls, status] of [[out.response.response_type === "action_done" && out.response.data?.success, "", "Done"], [out.response.data?.failed, "err", "Didn't work"]])
+      for (const x of (list || []).filter(x => x.type === "entity").slice(0, 4)) card({ entity_id: x.id || "", name: x.name }, cls, status);
+  }
+  else if (type === "tts-end") linkPlay(data.tts_output?.url);
+  else if (type === "error") linkError(LINK_ERRORS[data.code] || data.message || "Home Assistant error");
+  else if (type === "run-end") { t.ended = true; if (!t.playing) linkDone(); }
+}
+
 // ================= Touch =================
 let downAt = 0, holdTimer = 0, holding = false;
 $("stage").onpointerdown = e => {
@@ -908,7 +1135,7 @@ $("stage").onpointerdown = e => {
     holding = true;
     if (navigator.vibrate) navigator.vibrate(12);
     if (!S.ws) startSession({ hold: true });
-    else if (S.speaking) { audio.flush(); S.dropOutput = true; S.speaking = false; setState("listening"); }
+    else if (S.speaking) interrupt();
   }, 350);
 };
 $("stage").onpointerup = $("stage").onpointercancel = () => {
@@ -916,7 +1143,7 @@ $("stage").onpointerup = $("stage").onpointercancel = () => {
   if (holding) { holding = false; if (S.ready) finishSpeaking(); else if (S.ws || starting) pendingRelease(); return; }
   if (Date.now() - downAt > 350) return;
   if (!S.ws && !starting) startSession();
-  else if (S.state === "speaking") { audio.flush(); S.dropOutput = true; S.speaking = false; setState("listening"); }
+  else if (S.state === "speaking") interrupt();
   else if (S.state === "listening") finishSpeaking();
 };
 function pendingRelease() { // released before Gemini was ready
@@ -929,7 +1156,7 @@ $("end").onclick = endSession;
 const playing = () => S.home?.entities.find(e => e[8] && e[3] === "playing");
 async function refreshHome() {
   try { S.home = await loadHome(); } catch {}
-  $("dj").classList.toggle("off", !playing());
+  $("dj").classList.toggle("off", cfg.mode === "link" || !playing()); // DJ mode is Gemini only
 }
 // shortcut: polls every 30 s while the page is open and idle; subscribe to state changes if that's too slow
 setInterval(() => { if (!document.hidden && S.state === "idle" && signedIn()) refreshHome(); }, 30000);
@@ -949,13 +1176,20 @@ $("typed").onsubmit = e => {
   if (!t) return;
   $("text").value = "";
   audio.prime();
-  if (!S.ws) startSession();
+  if (!S.ws) startSession({ typed: true });
   sendText(t);
 };
 
 // ================= Panels =================
 function openOnboard(step) {
   $("onboard").classList.add("on");
+  $("obMode").hidden = step !== "mode";
+  $("obGo").hidden = step === "mode";
+  $("obKey").hidden = true;
+  if (step === "mode") {
+    $("obTitle").textContent = "How should it listen and speak?";
+    $("obText").textContent = "You can change this later in Settings.";
+  }
   if (step === "key") {
     $("obTitle").textContent = "One last thing";
     $("obText").innerHTML = 'Paste a Gemini API key from <a style="color:var(--accent)" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a>. It is saved in your Home Assistant account, not on this phone, so you only do this once.';
@@ -973,11 +1207,48 @@ $("obBtn").onclick = async () => {
   catch (err) { $("obBtn").textContent = "Save"; $("obText").textContent = err.message; }
 };
 
+async function chooseMode(mode) {
+  cfg.mode = mode; save();
+  try { await storeLink(); }
+  catch (err) { cfg.mode = ""; save(); $("obText").textContent = err.message; return; }
+  $("onboard").classList.remove("on");
+  refreshHome();
+}
+$("obLink").onclick = () => chooseMode("link");
+$("obGem").onclick = () => chooseMode("gemini");
+
+let pipes = null; // what linkPipelines returned for the open Settings
+const engineName = engine => viaLink(engine) ? "Home Assistant Link" : engine || "nothing";
+function showMode() {
+  const on = $("sMode").value === "link";
+  $("sLinkBox").hidden = !on; $("sGemBox").hidden = on;
+  const p = pipes && (pipes.pipelines.find(p => p.id === $("sPipe").value) || pipes.automatic);
+  $("pipeNote").textContent = !pipes ? "" : !p ? "Home Assistant has no Assist assistant yet."
+    : `${p.name}: heard by ${engineName(p.stt_engine)}, answered by ${engineName(p.conversation_engine)}, spoken by ${engineName(p.tts_engine)}.`;
+}
+$("sMode").onchange = $("sPipe").onchange = showMode;
+async function showPipelines() {
+  pipes = null;
+  const sel = $("sPipe");
+  sel.length = 0;
+  sel.add(new Option("Automatic", ""));
+  showMode();
+  try {
+    pipes = await linkPipelines();
+    for (const p of pipes.pipelines) sel.add(new Option(p.name + (viaLink(p.stt_engine) ? " · Link" : ""), p.id));
+    sel.value = pipes.pipelines.some(p => p.id === cfg.pipeline) ? cfg.pipeline : "";
+    showMode();
+  } catch (err) { $("pipeNote").textContent = err.message; }
+}
+
 for (const v of VOICES) $("sVoice").add(new Option(v, v));
 $("gear").onclick = async () => {
   // A key still shown here may be stale: ask Home Assistant first, which removes it if the server has one.
-  if (cfg.gemKey && tokenSource !== "server") await liveToken().catch(() => {});
+  if (cfg.mode !== "link" && cfg.gemKey && tokenSource !== "server") await liveToken().catch(() => {});
   $("sName").value = cfg.name; $("sVoice").value = cfg.voice; $("sInstr").value = cfg.instructions || ""; $("sUser").value = cfg.userName || ""; $("sKey").value = cfg.gemKey || "";
+  $("sMode").value = cfg.mode || "link"; $("sFollow").value = cfg.followUp; $("sError").textContent = "";
+  $("sOut").hidden = Boolean(hassAuth); // signed in by Home Assistant itself
+  showPipelines();
   const sel = $("sRoom"); sel.length = 1;
   for (const a of S.home?.areas || []) sel.add(new Option(a, a));
   sel.value = cfg.room;
@@ -992,11 +1263,14 @@ $("settings").onclick = e => { if (e.target === $("settings")) $("settings").cla
 $("sSave").onclick = async () => {
   cfg.name = $("sName").value.trim() || DEFAULTS.name; cfg.voice = $("sVoice").value; cfg.room = $("sRoom").value;
   cfg.instructions = $("sInstr").value.trim(); cfg.userName = $("sUser").value.trim().slice(0, 40); cfg.gemKey = $("sKey").value.trim();
+  if (S.ws || starting) endSession(); // the new settings apply from the next conversation
+  cfg.mode = $("sMode").value; cfg.followUp = $("sFollow").value;
+  if (pipes) cfg.pipeline = $("sPipe").value; // not loaded: keep the saved choice
   save(); S.noVoice = false;
   $("title").textContent = cfg.name;
   $("sSave").textContent = "Saving…";
-  try { await storeAccount(); $("settings").classList.remove("on"); }
-  catch (err) { $("keyNote").textContent = err.message; }
+  try { await storeAccount(); await storeLink(); $("settings").classList.remove("on"); refreshHome(); }
+  catch (err) { $("sError").textContent = err.message; }
   $("sSave").textContent = "Save";
 };
 $("sOut").onclick = () => {
@@ -1085,7 +1359,7 @@ requestAnimationFrame(frame);
 
 // ================= Start =================
 window.homeVoiceAssist = () => { // called by the Android app when the side button is pressed
-  if (S.ws) { if (S.speaking) { audio.flush(); S.dropOutput = true; S.speaking = false; setState("listening"); } return; }
+  if (S.ws) { if (S.speaking) interrupt(); return; }
   startSession();
 };
 
@@ -1099,9 +1373,11 @@ async function start() {
     cfg.haToken = ""; // the account sign-in replaces the old token
     save();
   }
+  try { if (window !== parent) hassAuth = (await parent.hassConnection)?.auth || null; } catch {} // another site's frame
   if (!signedIn()) return openOnboard("signin");
   await loadAccount();
   $("title").textContent = cfg.name;
+  if (!cfg.mode) openOnboard("mode");
   if (params.has("assist")) startSession(); // opened from the side button
   await refreshHome();
 }
