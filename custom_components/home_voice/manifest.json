@@ -1,6 +1,7 @@
 {
   "domain": "home_voice",
   "name": "Home Voice",
+  "categories": ["ai_voice.voice_assistants"],
   "codeowners": ["@FunkySpanky"],
   "config_flow": true,
   "dependencies": ["assist_pipeline", "frontend", "http"],
